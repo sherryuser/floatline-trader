@@ -639,6 +639,64 @@ test.describe('the extension in a browser', () => {
     expect(await overTiles()).toBeCloseTo(0, 1);
   });
 
+  test('takes the panel away when an item it knows nothing of is pressed, and brings it back as it was left', async ({
+    context,
+  }) => {
+    await pairFromSite(context);
+    const steam = await context.newPage();
+    await steam.goto(INVENTORY);
+    await steam.locator('[id="730_2_41000000033"] .floatline-tile').waitFor();
+    await steam.evaluate(() => {
+      const other =
+        '<div class="itemHolder"><div class="item app570 context2" id="570_2_7"></div></div>';
+      document.querySelector('.inventory_page')?.insertAdjacentHTML('beforeend', other);
+    });
+    const panel = steam.locator('#floatline-inventory-side aside');
+    await steam.click('[id="730_2_41000000025"]');
+    await panel.getByRole('button', { name: 'Wild Lotus' }).click();
+    await expect(panel).toHaveAttribute('data-small', 'true');
+
+    for (const unknown of ['730_16_42000000011', '570_2_7']) {
+      await steam.click(`[id="${unknown}"]`);
+      await expect(panel).toHaveCount(0);
+      await steam.click('[id="730_2_41000000033"]');
+      await expect(panel).toContainText('AWP | Asiimov');
+      await expect(panel).toHaveAttribute('data-small', 'true');
+    }
+  });
+
+  test('folds the panel, and leaves no error behind, while the worker gives no answer', async ({
+    context,
+  }) => {
+    await pairFromSite(context);
+    const steam = await context.newPage();
+    const inspector = await context.newCDPSession(steam);
+    const worlds: number[] = [];
+    const errors: string[] = [];
+    inspector.on('Runtime.executionContextCreated', ({ context: world }) => {
+      if (world.origin.startsWith('chrome-extension://')) worlds.push(world.id);
+    });
+    inspector.on('Runtime.exceptionThrown', ({ exceptionDetails }) => {
+      errors.push(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    });
+    await inspector.send('Runtime.enable');
+    await steam.goto(INVENTORY);
+    await steam.locator('[id="730_2_41000000033"] .floatline-tile').waitFor();
+    await steam.click('[id="730_2_41000000025"]');
+    for (const contextId of worlds) {
+      const expression =
+        "chrome.runtime.sendMessage = () => Promise.reject(new Error('The worker is gone'))";
+      await inspector.send('Runtime.evaluate', { contextId, expression }).catch(() => undefined);
+    }
+    const panel = steam.locator('#floatline-inventory-side aside');
+    await panel.getByRole('button', { name: 'Wild Lotus' }).click();
+    await expect(panel).toHaveAttribute('data-small', 'true');
+    // The browser tells of a promise nobody caught after the turn it failed in.
+    await steam.waitForTimeout(300);
+    expect(worlds.length).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
   test('shows the panel in sight where Steam’s narrow page hides its column, and in the column again once there is one', async ({
     context,
   }) => {

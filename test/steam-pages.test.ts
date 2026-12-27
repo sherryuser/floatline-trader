@@ -90,7 +90,7 @@ describe('reading the inventory page', () => {
     expect(isOwnInventory(someoneElse.window.document)).toBe(false);
   });
 
-  it('reads the tradable tiles with their rarity color and picture, and leaves protected ones', () => {
+  it('reads the id of each tradable tile, and leaves protected ones', () => {
     const tiles = readInventoryTiles(fixturePage('inventory', url).window.document);
     expect(tiles.map((tile) => tile.assetId)).toEqual([
       '41000000033',

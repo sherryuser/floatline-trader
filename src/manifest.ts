@@ -89,7 +89,7 @@ export function buildManifest(settings: ManifestSettings) {
     short_name: settings.withDevelopmentKey ? 'Floatline (dev)' : 'Floatline',
     version: settings.version,
     description:
-      'Sends the Steam trade offer when your item sells on Floatline, follows it, and shows float and price on your Steam inventory.',
+      'When your CS2 skin sells on Floatline, the Steam trade offer goes out by itself. Float and price on your Steam inventory, too.',
     ...(settings.withDevelopmentKey ? { key: DEVELOPMENT_PUBLIC_KEY } : {}),
     minimum_chrome_version: '111',
     icons: {

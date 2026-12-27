@@ -97,7 +97,8 @@ async function start(): Promise<void> {
       renderSidePanel(copy, siteOrigin, small, {
         turn: () => {
           small = !small;
-          void ask({ kind: 'helper_small', small });
+          // Unanswered, it folds all the same, and is whole again on the next page.
+          void ask({ kind: 'helper_small', small }).catch(() => undefined);
           draw(copy);
         },
       }),
@@ -106,13 +107,14 @@ async function start(): Promise<void> {
   document.addEventListener(
     'click',
     (event) => {
-      const target =
-        event.target instanceof Element ? event.target.closest('div.item.app730.context2') : null;
-      if (target === null) return;
-      const tile = readInventoryTiles(target.parentElement ?? document).find(
-        (item) => item.element === target,
+      const pressed =
+        event.target instanceof Element ? event.target.closest('#inventories div.item') : null;
+      if (pressed === null) return;
+      const tile = readInventoryTiles(pressed.parentElement ?? document).find(
+        (item) => item.element === pressed,
       );
       const copy = tile === undefined ? undefined : copies.get(tile.assetId);
+      // Steam shows this one's details now: a protected copy's, another game's, or one Floatline has not read.
       if (copy === undefined) {
         side.host.remove();
         return;
