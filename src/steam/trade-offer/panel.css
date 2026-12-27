@@ -1,0 +1,145 @@
+@import url('../../ui/tokens/colors.css');
+@import url('../../ui/tokens/typography.css');
+@import url('../../ui/tokens/spacing.css');
+@import url('../../ui/extension.css');
+
+:host {
+  all: initial;
+  display: block;
+  margin: 18px 22px 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.panel {
+  border-radius: var(--radius-xl);
+  border: 1px solid transparent;
+  background:
+    var(--ext-steam-panel-fill) padding-box,
+    var(--ext-paisley-tile) padding-box,
+    var(--ext-steam-panel-edge) border-box;
+  box-shadow: var(--ext-steam-panel-shadow);
+  color: var(--fl-cream);
+  font-family: var(--font-body);
+}
+
+.panel-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+}
+
+.panel-title-block {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-title-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.panel-title {
+  font: var(--weight-bold) var(--text-15) var(--font-body);
+}
+
+.panel-sub {
+  margin-top: 3px;
+  font: var(--weight-medium) var(--text-12-5) var(--font-body);
+  color: var(--fl-sand);
+}
+
+.panel-time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.panel-countdown {
+  font: var(--weight-semibold) var(--text-16) var(--font-mono);
+  color: var(--fl-gold-300);
+}
+
+.panel-checks-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 0 18px 14px;
+}
+
+.checks {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-9);
+  background: var(--ext-mint-wash-8);
+  border: 1px solid var(--ext-mint-edge-30);
+  font: var(--weight-semibold) var(--text-12) var(--font-body);
+  color: var(--fl-sand-light);
+}
+
+.check[data-state='fail'] {
+  background: var(--ext-coral-wash-8);
+  border-color: var(--ext-coral-edge-30);
+}
+
+.check-detail {
+  font: var(--weight-medium) var(--text-11-5) var(--font-mono);
+  color: var(--fl-sand-mid);
+}
+
+.panel-send {
+  margin-left: auto;
+}
+
+.ext-button.send {
+  height: 34px;
+}
+
+.note {
+  margin: 0 18px 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-11);
+  font: var(--weight-medium) var(--text-12-5) / 1.45 var(--font-body);
+  color: var(--fl-sand-light);
+  background: var(--ext-gold-wash-6);
+  border: 1px solid var(--ext-gold-edge-45);
+}
+
+.note[data-tone='coral'] {
+  background: var(--ext-coral-wash-8);
+  border-color: var(--ext-coral-edge-30);
+}
+
+.note[data-tone='mint'] {
+  background: var(--ext-mint-wash-6);
+  border-color: var(--ext-mint-edge-25);
+}
+
+/* The smaller box on Steam's sent offers page. */
+.panel.compact .panel-top {
+  align-items: flex-start;
+  padding: 12px 14px;
+}
+
+.panel.compact .panel-sub {
+  line-height: 1.45;
+}
+
+.compact-actions {
+  margin-top: 10px;
+  display: flex;
+}

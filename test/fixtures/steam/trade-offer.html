@@ -1,0 +1,261 @@
+<!doctype html>
+<!--
+  A hand-written stand-in for Steam's new trade offer page (/tradeoffer/new/?partner=…&token=…),
+  shaped like the real one where the extension depends on it: the page variables
+  g_rgAppContextData, g_rgCurrentTradeStatus, g_ulTradePartnerSteamID,
+  g_strTradePartnerPersonaName, g_daysMyEscrow and g_daysTheirEscrow; the inventory's item
+  elements item730_2_<asset> in .itemHolder; the offer's slots #your_slots and #their_slots of
+  .itemHolder.trade_slot; the message box #trade_offer_note; and Steam's functions
+  TradePageSelectInventory, MoveItemToTrade, ToggleReady, ConfirmTradeOffer and
+  GTradeStateManager.ConfirmTradeOffer, which posts to /tradeoffer/new/send and returns a
+  jQuery-style deferred. Every id, name and value is made up; the tests change a value by
+  replacing its text.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Steam Community :: Trade Offer</title>
+    <style>
+      body {
+        margin: 0;
+        background: #1b2838;
+        color: #c6d0da;
+        font:
+          13px Arial,
+          sans-serif;
+      }
+      .itemHolder {
+        display: inline-block;
+        width: 96px;
+        height: 96px;
+        margin: 4px;
+        background: #232b35;
+        vertical-align: top;
+        position: relative;
+      }
+      .item {
+        position: relative;
+        width: 92px;
+        height: 92px;
+        border: 2px solid #4b69ff;
+      }
+      .item img {
+        width: 100%;
+        height: 100%;
+      }
+      #trade_area {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin: 18px 22px;
+      }
+      .trade_box {
+        padding: 14px;
+        background: #1e252e;
+        min-height: 120px;
+      }
+      #trade_offer_note {
+        width: 100%;
+        height: 60px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="pagecontent" id="mainContent">
+      <div id="trade_area">
+        <div class="trade_box">
+          <div>Your items</div>
+          <div id="your_slots">
+            <div id="your_slot_0" class="itemHolder trade_slot"><div class="slot_inner"></div></div>
+            <div id="your_slot_1" class="itemHolder trade_slot"><div class="slot_inner"></div></div>
+          </div>
+        </div>
+        <div class="trade_box">
+          <div>Buyer Two's items</div>
+          <div id="their_slots">
+            <div id="their_slot_0" class="itemHolder trade_slot">
+              <div class="slot_inner"></div>
+            </div>
+          </div>
+        </div>
+        <div class="trade_box">
+          <form id="trade_offer_note_form" onsubmit="return false;">
+            <textarea name="trade_offer_note" id="trade_offer_note" maxlength="128"></textarea>
+          </form>
+          <div class="readystate" id="you_notready" onclick="ToggleReady(true)">Ready to trade</div>
+          <div id="trade_confirmbtn" class="trade_confirmbtn" onclick="ConfirmTradeOffer()">
+            <div id="trade_confirmbtn_text">Make Offer</div>
+          </div>
+          <div id="fixture_result"></div>
+        </div>
+        <div class="trade_box">
+          <div class="trade_item_box" id="inventories"></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      var g_rgAppContextData = {
+        730: {
+          appid: 730,
+          name: 'Counter-Strike 2',
+          asset_count: 3,
+          secure_trades: 1,
+          rgContexts: {
+            2: {
+              asset_count: 2,
+              id: '2',
+              name: 'Inventory',
+              owner_only: false,
+              hide_context: false,
+            },
+            16: {
+              asset_count: 1,
+              id: '16',
+              name: 'Trade-protected Items',
+              owner_only: 1,
+              hide_context: true,
+            },
+          },
+        },
+      };
+      var g_ulTradePartnerSteamID = '76561202254765729';
+      var g_strTradePartnerPersonaName = 'Buyer Two';
+      var g_daysMyEscrow = 0;
+      var g_daysTheirEscrow = 0;
+      var g_daysBothEscrow = 0;
+      var g_rgCurrentTradeStatus = {
+        newversion: true,
+        version: 1,
+        me: { assets: [], currency: [], ready: false },
+        them: { assets: [], currency: [], ready: false },
+      };
+      var g_sessionID = 'fixture-session-never-read';
+      var g_bConfirmPending = false;
+      var UserYou = { bReady: false };
+      var g_rgMyInventory = [
+        { contextid: '2', assetid: '41000000017' },
+        { contextid: '2', assetid: '41000000025' },
+      ];
+
+      function Deferred() {
+        var done = [],
+          fail = [],
+          state = 'pending',
+          value;
+        var object = {
+          done: function (callback) {
+            if (state === 'resolved') callback(value);
+            else done.push(callback);
+            return object;
+          },
+          fail: function (callback) {
+            if (state === 'rejected') callback(value);
+            else fail.push(callback);
+            return object;
+          },
+          resolve: function (data) {
+            state = 'resolved';
+            value = data;
+            done.forEach(function (c) {
+              c(data);
+            });
+          },
+          reject: function (data) {
+            state = 'rejected';
+            value = data;
+            fail.forEach(function (c) {
+              c(data);
+            });
+          },
+        };
+        return object;
+      }
+
+      function TradePageSelectInventory(user, appid, contextid) {
+        // Steam loads the inventory from its server; here it arrives after a moment.
+        setTimeout(function () {
+          var box = document.getElementById('inventories');
+          if (box.childElementCount > 0) return;
+          g_rgMyInventory.forEach(function (asset) {
+            var holder = document.createElement('div');
+            holder.className = 'itemHolder';
+            var element = document.createElement('div');
+            element.id = 'item730_' + asset.contextid + '_' + asset.assetid;
+            element.className = 'item app730 context' + asset.contextid;
+            element.rgItem = {
+              appid: 730,
+              contextid: asset.contextid,
+              id: asset.assetid,
+              amount: '1',
+              is_stackable: false,
+              element: element,
+              homeElement: holder,
+            };
+            element.innerHTML = '<img alt="">';
+            holder.appendChild(element);
+            box.appendChild(holder);
+          });
+        }, 300);
+      }
+
+      function MoveItemToTrade(elItem) {
+        var item = elItem.rgItem;
+        var slot = Array.prototype.find.call(
+          document.querySelectorAll('#your_slots .trade_slot'),
+          function (s) {
+            return s.querySelector('.item') === null;
+          },
+        );
+        slot.querySelector('.slot_inner').appendChild(elItem);
+        g_rgCurrentTradeStatus.me.assets.push({
+          appid: 730,
+          contextid: item.contextid,
+          assetid: item.id,
+          amount: 1,
+        });
+        g_rgCurrentTradeStatus.version++;
+      }
+
+      function ToggleReady(bReady) {
+        UserYou.bReady = bReady;
+      }
+
+      var CTradeOfferStateManager = {
+        m_bCaptchaReady: true,
+        ConfirmTradeOffer: function () {
+          g_bConfirmPending = true;
+          var deferred = Deferred();
+          fetch('https://steamcommunity.com/tradeoffer/new/send', {
+            method: 'POST',
+            body: JSON.stringify({
+              partner: g_ulTradePartnerSteamID,
+              tradeoffermessage: document.getElementById('trade_offer_note').value,
+              json_tradeoffer: g_rgCurrentTradeStatus,
+            }),
+          }).then(function (response) {
+            return response.text().then(function (text) {
+              if (response.ok) {
+                deferred.resolve(JSON.parse(text));
+                document.getElementById('fixture_result').textContent = 'Trade offer sent';
+              } else {
+                g_bConfirmPending = false;
+                // As jQuery fails a request: with the request itself, not with what it answered.
+                deferred.reject({ status: response.status, responseText: text });
+                document.getElementById('fixture_result').textContent =
+                  'There was an error sending your trade offer';
+              }
+            });
+          });
+          return deferred;
+        },
+      };
+      var GTradeStateManager = CTradeOfferStateManager;
+
+      function ConfirmTradeOffer() {
+        if (!UserYou.bReady) return;
+        if (g_bConfirmPending) return;
+        GTradeStateManager.ConfirmTradeOffer();
+      }
+    </script>
+  </body>
+</html>

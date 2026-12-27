@@ -1,0 +1,182 @@
+<!doctype html>
+<!--
+  A hand-written stand-in for Steam's sent offers page (/id/<name>/tradeoffers/sent/), shaped
+  like the real one where the extension depends on it: offer blocks div.tradeoffer#tradeofferid_<id>
+  with .tradeoffer_header, .tradeoffer_items_ctn, a .tradeoffer_items_banner reading "Awaiting
+  Mobile Confirmation" on an offer the Steam app must still confirm, and
+  .tradeoffer_footer > .tradeoffer_footer_actions holding the CancelTradeOffer link; and Steam's
+  functions CancelTradeOffer (its own confirm dialog, then ActOnTradeOffer), ActOnTradeOffer
+  (posts to /tradeoffer/<id>/cancel and returns a jQuery-style deferred) and
+  AddTradeOfferBanner. Every id and name is made up.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Steam Community :: Trade Offers</title>
+    <style>
+      body {
+        margin: 0;
+        background: #1b2838;
+        color: #c6d0da;
+        font:
+          13px Arial,
+          sans-serif;
+      }
+      .tradeoffer {
+        margin: 18px 22px;
+        padding: 12px;
+        background: #1e252e;
+      }
+      #fixture_dialog {
+        position: fixed;
+        inset: 30% 30%;
+        background: #333;
+        padding: 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="profile_leftcol">
+      <div class="tradeoffer" id="tradeofferid_7300000002">
+        <div class="tradeoffer_header">You offered Buyer Three a trade:</div>
+        <div class="tradeoffer_items_ctn active">
+          <div class="tradeoffer_items primary">
+            <div class="tradeoffer_item_list">
+              <div class="trade_item" data-economy-item="classinfo/730/1/2"></div>
+            </div>
+          </div>
+          <div class="tradeoffer_items_rule"></div>
+          <div class="tradeoffer_items secondary"><div class="tradeoffer_item_list"></div></div>
+        </div>
+        <div class="tradeoffer_footer">
+          <div class="tradeoffer_footer_actions">
+            <a href="javascript:CancelTradeOffer( '7300000002' );" class="whiteLink"
+              >Cancel Trade Offer</a
+            >
+          </div>
+        </div>
+      </div>
+      <div class="tradeoffer" id="tradeofferid_7300000001">
+        <div class="tradeoffer_header">You offered Buyer Two a trade:</div>
+        <div class="tradeoffer_items_ctn inactive">
+          <div class="tradeoffer_items primary">
+            <div class="tradeoffer_item_list">
+              <div class="trade_item" data-economy-item="classinfo/730/3/4"></div>
+            </div>
+          </div>
+          <div class="tradeoffer_items_banner">Awaiting Mobile Confirmation</div>
+          <div class="tradeoffer_items secondary"><div class="tradeoffer_item_list"></div></div>
+        </div>
+        <div class="tradeoffer_footer">
+          <div class="tradeoffer_footer_actions">
+            <a href="javascript:CancelTradeOffer( '7300000001' );" class="whiteLink"
+              >Cancel Trade Offer</a
+            >
+          </div>
+        </div>
+      </div>
+      <div class="tradeoffer" id="tradeofferid_7300000003">
+        <div class="tradeoffer_header">You offered a friend a trade:</div>
+        <div class="tradeoffer_items_ctn active"><div class="tradeoffer_items_rule"></div></div>
+        <div class="tradeoffer_footer">
+          <div class="tradeoffer_footer_actions">
+            <a href="javascript:CancelTradeOffer( '7300000003' );" class="whiteLink"
+              >Cancel Trade Offer</a
+            >
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="fixture_dialog" hidden>
+      <div id="fixture_dialog_text"></div>
+      <button type="button" id="fixture_dialog_yes">Yes</button>
+      <button type="button" id="fixture_dialog_no">No</button>
+    </div>
+    <script>
+      var g_sessionID = 'fixture-session-never-read';
+
+      function Deferred() {
+        var done = [],
+          fail = [],
+          state = 'pending',
+          value;
+        var object = {
+          done: function (callback) {
+            if (state === 'resolved') callback(value);
+            else done.push(callback);
+            return object;
+          },
+          fail: function (callback) {
+            if (state === 'rejected') callback(value);
+            else fail.push(callback);
+            return object;
+          },
+          resolve: function (data) {
+            state = 'resolved';
+            value = data;
+            done.forEach(function (c) {
+              c(data);
+            });
+          },
+          reject: function (data) {
+            state = 'rejected';
+            value = data;
+            fail.forEach(function (c) {
+              c(data);
+            });
+          },
+        };
+        return object;
+      }
+
+      function ShowConfirmDialog(title, text) {
+        var deferred = Deferred();
+        var dialog = document.getElementById('fixture_dialog');
+        document.getElementById('fixture_dialog_text').textContent = text;
+        dialog.hidden = false;
+        document.getElementById('fixture_dialog_yes').onclick = function () {
+          dialog.hidden = true;
+          deferred.resolve('OK');
+        };
+        document.getElementById('fixture_dialog_no').onclick = function () {
+          dialog.hidden = true;
+        };
+        return deferred;
+      }
+
+      function CancelTradeOffer(tradeOfferID) {
+        ShowConfirmDialog(
+          'Cancel Trade Offer',
+          'Are you sure you want to cancel this trade offer?',
+        ).done(function () {
+          ActOnTradeOffer(tradeOfferID, 'cancel', 'Trade Offer Canceled', 'Cancel Trade Offer');
+        });
+      }
+
+      function ActOnTradeOffer(tradeOfferID, strAction, strCompletedBanner) {
+        var deferred = Deferred();
+        fetch('https://steamcommunity.com/tradeoffer/' + tradeOfferID + '/' + strAction, {
+          method: 'POST',
+        }).then(function (response) {
+          if (response.ok) {
+            deferred.resolve({ tradeofferid: tradeOfferID });
+            AddTradeOfferBanner(tradeOfferID, strCompletedBanner, false);
+          } else {
+            deferred.reject();
+          }
+        });
+        return deferred;
+      }
+
+      function AddTradeOfferBanner(tradeOfferID, strCompletedBanner) {
+        var offer = document.getElementById('tradeofferid_' + tradeOfferID);
+        offer.querySelector('.tradeoffer_footer_actions').hidden = true;
+        var banner = document.createElement('div');
+        banner.className = 'tradeoffer_items_banner';
+        banner.textContent = strCompletedBanner;
+        var rule = offer.querySelector('.tradeoffer_items_rule');
+        if (rule) rule.replaceWith(banner);
+      }
+    </script>
+  </body>
+</html>

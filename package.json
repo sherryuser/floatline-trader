@@ -1,0 +1,34 @@
+{
+  "name": "floatline-trader",
+  "version": "1.0.0",
+  "description": "The browser extension for people who sell CS2 skins on Floatline.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "packageManager": "pnpm@8.10.2",
+  "engines": {
+    "node": "^22.18.0 || >=23.6.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "build:store": "node scripts/build.ts --store",
+    "verify": "node scripts/verify-package.ts",
+    "check": "node scripts/check-contents.ts",
+    "typecheck": "tsc",
+    "test": "node scripts/build.ts --out dist-e2e --test --api http://127.0.0.1:3391 --site https://floatline.test --steam-community http://127.0.0.1:3392 --steam-api http://127.0.0.1:3393 && vitest run && playwright test"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/chrome": "^0.3.7",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "22",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

@@ -1,0 +1,47 @@
+:root {
+  /* Base: ink (warm blacks) */
+  --fl-black: #0c0a09; --fl-ink-900: #120d0a; --fl-ink-800: #16120f; --fl-ink-700: #1e1914; --fl-ink-600: #2a231c;
+  /* Base: paper */
+  --fl-cream: #f7efe6; --fl-sand: #a6998a; --fl-sand-dim: #6d655c;
+  /* Base: ember gold */
+  --fl-gold-100: #fff0c2; --fl-gold-300: #ffcf6b; --fl-gold-500: #ffb547; --fl-gold-700: #ff8a1f; --fl-gold-ink: #2a1606;
+  --fl-gold-gradient: linear-gradient(135deg, #ff8a1f 0%, #ffcf6b 55%, #fff0c2 100%);
+  --fl-foil-gradient: linear-gradient(135deg, rgba(255,207,107,.75), rgba(255,138,31,.15) 40%, rgba(255,240,194,.55));
+  --fl-medallion-gradient: linear-gradient(160deg, rgba(255,207,107,.24), rgba(255,138,31,.05));
+  /* Status */
+  --fl-positive: #7ee2a8; --fl-warning: #ffcf6b; --fl-negative: #ff8a6b;
+  /* CS2 rarity (game data colours) */
+  --fl-rarity-extraordinary: #e4ae39; --fl-rarity-covert: #eb4b4b; --fl-rarity-classified: #d32ce6; --fl-rarity-restricted: #8847ff; --fl-rarity-milspec: #4b69ff; --fl-rarity-industrial: #5e98d9; --fl-rarity-consumer: #b0c3d9;
+  /* Wear bands (float scale) */
+  --fl-wear-fn: #3fae78; --fl-wear-mw: #8db04a; --fl-wear-ft: #d2b13e; --fl-wear-ww: #d77d37; --fl-wear-bs: #d24a43;
+  /* Semantic aliases */
+  --surface-page: var(--fl-black); --surface-deep: var(--fl-ink-900); --surface-card: var(--fl-ink-800); --surface-raised: var(--fl-ink-700); --surface-overlay: rgba(22,18,15,.86);
+  --border-subtle: rgba(255,190,120,.11); --border-default: rgba(255,190,120,.18); --border-accent: rgba(255,181,71,.55);
+  --text-primary: var(--fl-cream); --text-muted: var(--fl-sand); --text-faint: var(--fl-sand-dim); --text-accent: var(--fl-gold-500); --text-on-gold: var(--fl-gold-ink); --text-positive: var(--fl-positive);
+
+  /* Extra text and surface shades used across the UI */
+  --fl-cream-warm: #efe4d6; --fl-sand-light: #d8cbbb; --fl-sand-mid: #8f8376; --fl-sand-deep: #5a5148;
+  --fl-card-gradient: linear-gradient(180deg, #1a1511, #14110e);
+  /* Extra status colours */
+  --fl-violet: #b9a2ff; --fl-coral: #ff9d6b; --fl-badge-red: #ff6b5a;
+  --fl-mint-gradient: linear-gradient(135deg, #2fd38a, #7ee2a8 60%, #c8ffe2);
+  /* Item attributes (game data) */
+  --fl-stattrak: #ff9d3c; --fl-souvenir: #ffd84a;
+  --fl-stattrak-ring: conic-gradient(from 220deg, #ffd59a, rgba(255,157,60,.55) 22%, rgba(255,236,214,.08) 40% 72%, rgba(255,106,0,.75) 88%, #ffd59a);
+  --fl-souvenir-ring: conic-gradient(from 220deg, #fff1a8, rgba(255,216,74,.55) 22%, rgba(255,236,214,.08) 40% 72%, rgba(245,184,0,.75) 88%, #fff1a8);
+  --fl-gold-ring: conic-gradient(from 220deg, #fff0c2, rgba(255,207,107,.55) 22%, rgba(255,236,214,.08) 40% 72%, rgba(255,138,31,.75) 88%, #fff0c2);
+  --fl-mint-ring: conic-gradient(from 220deg, #c8ffe2, rgba(126,226,168,.55) 22%, rgba(255,236,214,.08) 40% 72%, rgba(47,211,138,.75) 88%, #c8ffe2);
+  --fl-neutral-edge: linear-gradient(rgba(255,236,214,.16), rgba(255,236,214,.16));
+  --fl-beam: conic-gradient(from 0deg, transparent 0 22%, rgba(255,255,255,.95) 34%, transparent 46% 72%, rgba(255,255,255,.7) 84%, transparent 96%);
+  --fl-phase-1: linear-gradient(90deg, #cdb4ff, #7b5be0); --fl-phase-2: linear-gradient(90deg, #ffa3dc, #c46bff); --fl-phase-3: linear-gradient(90deg, #7fe0c0, #4c8dff); --fl-phase-4: linear-gradient(90deg, #7fb8ff, #e48bff);
+  --fl-phase-ruby: linear-gradient(90deg, #ff7a96, #e0103f); --fl-phase-sapphire: linear-gradient(90deg, #8fd0ff, #2d6bff); --fl-phase-black-pearl: linear-gradient(90deg, #cfc4ff, #6b5fb0); --fl-phase-emerald: linear-gradient(90deg, #8dffbf, #10b062);
+  --fl-fade: linear-gradient(90deg, #f6d44a, #f06292 55%, #b17bff); --fl-blue-gem: linear-gradient(90deg, #9cc4ff, #3f6bff);
+  --fl-sticker-foil: linear-gradient(110deg, #8a5a1c, #fff0c2, #ff8a1f, #ffcf6b, #8a5a1c); --fl-sticker-holo: linear-gradient(110deg, #5b7cff, #8ff0ff, #d38bff, #ffcf6b, #5b7cff); --fl-sticker-paper-edge: rgba(255,190,120,.22);
+  --fl-charm-edge: rgba(126,226,168,.35); --fl-charm-fill: radial-gradient(80% 80% at 50% 35%, rgba(126,226,168,.16), #1a1511);
+}
+
+/* Supplement: CS2 attribute colours used across the site */
+:root {
+  --fl-foil-edge: linear-gradient(110deg,#8a5a1c,#fff0c2,#ff8a1f,#ffcf6b,#8a5a1c);
+  --fl-holo-edge: linear-gradient(110deg,#5b7cff,#8ff0ff,#d38bff,#ffcf6b,#5b7cff);
+}

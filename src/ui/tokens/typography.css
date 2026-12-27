@@ -1,0 +1,24 @@
+:root {
+  --font-display: 'Clash Display', 'Satoshi', sans-serif;
+  --font-body: 'Satoshi', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --text-hero: 58px; --text-h1: 42px; --text-h2: 30px; --text-h3: 20px; --text-lead: 16px; --text-body: 15px; --text-small: 13px; --text-micro: 11.5px;
+  --leading-tight: 1.02; --leading-heading: 1.08; --leading-body: 1.6;
+  --tracking-display: -0.015em; --tracking-label: 0.1em;
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 700;
+
+  /* Full size scale used by the UI. Snap any other size (9, 9.5, 15.5, 16.5, 17, 19, 21, 23, 27…) to the nearest step. */
+  --text-10: 10px; --text-10-5: 10.5px; --text-11: 11px; --text-11-5: 11.5px; --text-12: 12px; --text-12-5: 12.5px; --text-13: 13px; --text-13-5: 13.5px; --text-14: 14px; --text-14-5: 14.5px; --text-15: 15px; --text-16: 16px; --text-18: 18px; --text-20: 20px; --text-22: 22px; --text-24: 24px; --text-26: 26px; --text-30: 30px; --text-34: 34px; --text-42: 42px; --text-58: 58px;
+  /* Roles */
+  --text-tag: 10.5px; --text-eyebrow: 10.5px; --text-label: 12px; --text-meta: 12.5px; --text-ui: 13px; --text-price-card: 20px; --text-price-modal: 34px;
+  --tracking-eyebrow: 0.12em; --weight-extrabold: 800;
+}
+
+/* Supplement: small UI sizes used across the site */
+:root {
+  --fl-text-eyebrow: 10.5px;
+  --fl-text-tag: 11.5px;
+  --fl-text-meta: 12.5px;
+  --fl-text-ui: 13.5px;
+  --fl-text-ui-lg: 14.5px;
+}
