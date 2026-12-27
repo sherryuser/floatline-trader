@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), '../fixtures/steam');
 
-export type SteamFixture = 'trade-offer' | 'inventory' | 'sent-offers';
+export type SteamFixture = 'trade-offer' | 'inventory' | 'sent-offers' | 'api-key' | 'api-key-none';
 
 export function fixtureHtml(
   name: SteamFixture,

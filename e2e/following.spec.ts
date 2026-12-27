@@ -686,6 +686,98 @@ test.describe('following and sending in a browser', () => {
     expect(scene.steamPosts).toEqual(['/tradeoffer/new/send']);
   });
 
+  test('“being sent right now” goes with the offer, once it is out', async ({
+    context,
+    extensionId,
+    steam,
+  }) => {
+    await signInToSteam(context, steam);
+    await pairFromSite(context);
+    steam.send = 'refuse';
+    const popup = await openPopup(context, extensionId);
+    await expect.poll(() => sends(steam)).toBe(1);
+    await followEnds(popup);
+    await fiveMinutesLater(popup);
+    steam.send = 'ok';
+    let letGo: () => void = () => undefined;
+    steam.holdSend = new Promise((resolve) => {
+      letGo = resolve;
+    });
+    // The seller pressed on Floatline first, and then here.
+    const site = await context.newPage();
+    await site.goto(`${SITE}/list`);
+    const answer = sendFromSite(site, STUB_ORDERS.toSend);
+    await expect.poll(() => sends(steam)).toBe(2);
+    await popup.getByTestId(`open-${STUB_ORDERS.toSend}`).click();
+    await popup.getByTestId('sale-send').click();
+    const notice = popup.getByTestId('popup-notice');
+    await expect(notice).toContainText('This offer is being sent right now.');
+    letGo();
+    expect(await answer).toMatchObject({ type: 'floatline/offer-sent' });
+    await expect(popup.getByTestId('sale-view')).toHaveAttribute('data-stage', 'confirm');
+    await expect(notice).toHaveCount(0);
+  });
+
+  test('what Steam said of a send stays while Floatline cannot say where the sale stands', async ({
+    context,
+    extensionId,
+    stub,
+    steam,
+  }) => {
+    await signInToSteam(context, steam);
+    await pairFromSite(context);
+    steam.send = 'refuse';
+    const popup = await openPopup(context, extensionId);
+    await expect.poll(() => sends(steam)).toBe(1);
+    await followEnds(popup);
+    await fiveMinutesLater(popup);
+    await popup.getByTestId(`send-${STUB_ORDERS.toSend}`).click();
+    const notice = popup.getByTestId('popup-notice');
+    await expect(notice).toContainText('too many trade offers');
+    const { popup: said } = stub;
+    // An answer the extension cannot read, and the popup asks again as the worker writes something.
+    Reflect.set(stub, 'popup', null);
+    const drawnAnew = (at: number) =>
+      popup.evaluate((value) => chrome.storage.session.set({ steamSight: { value } }), at);
+    await drawnAnew(1);
+    await expect(popup.locator('[data-view="no-answer"]')).toBeVisible();
+    await expect(notice).toContainText('too many trade offers');
+    stub.popup = said;
+    await drawnAnew(2);
+    await expect(popup.getByTestId('overview')).toBeVisible();
+    await expect(notice).toContainText('too many trade offers');
+  });
+
+  test('every sale stays in reach under a long notice, in a wide font too', async ({
+    context,
+    extensionId,
+    steam,
+  }) => {
+    await signInToSteam(context, steam);
+    await pairFromSite(context);
+    steam.send = 'refuse';
+    steam.cancel = 'refuse';
+    const popup = await openPopup(context, extensionId);
+    await expect.poll(() => sends(steam)).toBe(1);
+    await followEnds(popup);
+    await fiveMinutesLater(popup);
+    // Paused, and Send pressed: Steam refuses in its own words. Wider than any font a computer has for the popup's own.
+    await popup.getByTestId('settings-toggle').click();
+    await popup.getByTestId('pause').click();
+    await popup.getByTestId('settings-toggle').click();
+    await popup.addStyleTag({ content: '* { letter-spacing: 0.14em !important; }' });
+    const send = popup.getByTestId(`send-${STUB_ORDERS.toSend}`);
+    await send.click();
+    await expect.poll(() => sends(steam)).toBe(2);
+    await expect(popup.getByTestId('popup-notice')).toContainText('too many trade offers');
+    await expect(popup.getByTestId('paused')).toBeVisible();
+    for (const button of [send, popup.getByTestId(`cancel-${STUB_ORDERS.cancel}`)]) {
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport({ ratio: 0.95 });
+      await button.click({ trial: true });
+    }
+  });
+
   test('a press the browser stopped the extension in the middle of is over: the popup says so, and offers it again', async ({
     context,
     extensionId,
@@ -702,6 +794,10 @@ test.describe('following and sending in a browser', () => {
     await stopSettledWorker(context);
     await expect(popup.getByTestId('popup-notice')).toContainText('The extension did not finish.');
     await expect(waits).toHaveCount(0);
+    // The sale was shown by itself only while nothing was wrong with it: its row says what may be.
+    await expect(popup.locator(`[data-order="${STUB_ORDERS.toSend}"]`)).toContainText(
+      'may be out already',
+    );
     expect(sends(steam)).toBe(1);
   });
 

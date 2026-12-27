@@ -201,17 +201,24 @@ button {
   white-space: nowrap;
 }
 
-/* What the views share. */
+/*
+ * What the views share. A long notice in a wide font, or a browser's least font size, takes much of the room: what scrolls in a
+ * view keeps enough of it to be used, and the view itself scrolls then.
+ */
 .popup-body {
+  --popup-least: 120px;
+
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ext-glass-14) transparent;
   display: flex;
   flex-direction: column;
 }
 
 .popup-scroll {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 var(--popup-least);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ext-glass-14) transparent;
@@ -512,8 +519,7 @@ button.popup-need {
 }
 
 .popup-list {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 var(--popup-least);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ext-glass-14) transparent;

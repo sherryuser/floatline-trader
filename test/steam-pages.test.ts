@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { startKeyWarning } from '../src/steam/api-key/warning.ts';
 import { isOwnInventory, readInventoryTiles } from '../src/steam/inventory/page.ts';
 import { readSentOffers } from '../src/steam/sent-offers/page.ts';
 import { observeTradeOffer, readSendAnswer } from '../src/steam/trade-offer/observe.ts';
@@ -119,5 +120,74 @@ describe('reading the sent offers page', () => {
       { id: '7300000001', awaiting: true, cancellable: true },
       { id: '7300000003', awaiting: false, cancellable: true },
     ]);
+  });
+});
+
+describe('the warning on Steam’s API key page', () => {
+  /** The page with the warning on it, and all that was said to the worker. */
+  function warned(
+    fixture: 'api-key' | 'api-key-none',
+    changes: readonly (readonly [string, string])[] = [],
+  ) {
+    const said: unknown[] = [];
+    const sendMessage = (message: unknown) => {
+      said.push(message);
+      return Promise.resolve({ done: true });
+    };
+    vi.stubGlobal('chrome', { runtime: { sendMessage } });
+    const { document } = fixturePage(
+      fixture,
+      'https://steamcommunity.com/dev/apikey',
+      changes,
+    ).window;
+    startKeyWarning(document);
+    const root = document.getElementById('floatline-api-key-warning')?.shadowRoot;
+    if (root === null || root === undefined) throw new Error('No warning');
+    const press = (words: string) => {
+      [...root.querySelectorAll('button')].find((one) => one.textContent === words)?.click();
+    };
+    return {
+      said,
+      document,
+      press,
+      text: root.querySelector('.warning')?.textContent ?? '',
+      buttons: [...root.querySelectorAll('button')].map((button) => button.textContent),
+    };
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('offers to revoke the key there is, and tells the worker that it is on the page and nothing else', () => {
+    const { text, buttons, said, press, document } = warned('api-key');
+    expect(text).toContain('Floatline never needs your Steam API key');
+    expect(text).toContain('A key you don’t remember making? Revoke it now.');
+    expect(text).not.toMatch(/MADE-UP|steam-trade-check/);
+    expect(buttons).toEqual(['Revoke my key', 'I made it myself']);
+    expect(said).toEqual([{ kind: 'key_page', warns: true }]);
+    press('I made it myself');
+    expect(document.getElementById('floatline-api-key-warning')).toBeNull();
+    expect(said).toEqual([
+      { kind: 'key_page', warns: true },
+      { kind: 'key_page', warns: false },
+    ]);
+  });
+
+  it('warns with nothing to press where there is no key, or where the page is not the one we know', () => {
+    const denied = [['/dev/registerkey', '/dev/somewhere-else']] as const;
+    const elsewhere = [
+      ['https://steamcommunity.com/dev/revokekey', '/other?next=/dev/revokekey'],
+    ] as const;
+    for (const { text, buttons, said } of [
+      warned('api-key-none'),
+      warned('api-key-none', denied),
+      warned('api-key', elsewhere),
+    ]) {
+      expect(text).toContain('If a website told you to paste a key, close this page.');
+      expect(text).not.toContain('Revoke');
+      expect(buttons).toEqual([]);
+      expect(said).toEqual([{ kind: 'key_page', warns: true }]);
+    }
   });
 });

@@ -1,0 +1,38 @@
+<!doctype html>
+<!--
+  A hand-written stand-in for Steam's API key page (/dev/apikey) of an account that has none, shaped like the real one where the
+  extension depends on it, as far as it is known: the content in #mainContents, and Steam's own form.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Steam Community :: Steam Web API Key</title>
+    <style>
+      body {
+        margin: 0;
+        background: #1b2838;
+        color: #c6d0da;
+        font:
+          13px Arial,
+          sans-serif;
+      }
+      #mainContents {
+        width: 940px;
+        margin: 0 auto;
+        padding: 22px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="mainContents">
+      <div id="bodyContents_ex">
+        <h2>Register for a new Steam Web API Key</h2>
+        <form action="https://steamcommunity.com/dev/registerkey" method="POST" id="editForm">
+          <label>Domain Name <input type="text" name="domain" /></label>
+          <input type="hidden" name="sessionid" value="made-up-session" />
+          <input type="submit" name="Submit" value="Register" />
+        </form>
+      </div>
+    </div>
+  </body>
+</html>

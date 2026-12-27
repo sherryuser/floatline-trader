@@ -24,6 +24,7 @@ import {
   handleFakeSteam,
 } from '../../test/support/fake-steam.ts';
 import type { FakeSteamHost, FakeSteamWorld } from '../../test/support/fake-steam.ts';
+import type { SteamFixture } from '../../test/support/fixtures.ts';
 import {
   extensionReports,
   isStopped,
@@ -31,13 +32,14 @@ import {
   versionToStop,
 } from '../../test/support/worker-versions.ts';
 import type { WorkerReport } from '../../test/support/worker-versions.ts';
+import { PORTS } from './ports.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-export const API_PORT = 3391;
+export const API_PORT = PORTS.api;
 /** The fake Steam's two hosts, as the test build names them (`package.json`'s `test`). */
-export const STEAM_COMMUNITY_PORT = 3392;
-export const STEAM_API_PORT = 3393;
-const STEAM_SIGN_IN_PORT = 3196;
+export const STEAM_COMMUNITY_PORT = PORTS.steamCommunity;
+export const STEAM_API_PORT = PORTS.steamApi;
+const STEAM_SIGN_IN_PORT = PORTS.steamSignIn;
 /** Steam's sign-in host, which no build of the extension has a permission for: another name. */
 export const STEAM_SIGN_IN = `http://localhost:${String(STEAM_SIGN_IN_PORT)}`;
 export const SITE = 'https://floatline.test';
@@ -49,7 +51,7 @@ const PIXEL = Buffer.from(
   'base64',
 );
 
-export function fixture(name: 'trade-offer' | 'inventory' | 'sent-offers'): string {
+export function fixture(name: SteamFixture): string {
   return readFileSync(join(root, 'test/fixtures/steam', `${name}.html`), 'utf8');
 }
 
@@ -128,6 +130,8 @@ function startStub(): Promise<Server> {
 /** What a test changes about Steam's pages and answers. */
 export interface SteamScene {
   tradeOffer: string;
+  /** Its API key page: of an account with a key, until one is revoked. */
+  apiKey: string;
   sendAnswer: { readonly status: number; readonly body: unknown };
   cancelStatus: number;
   /** Requests Steam's pages made to Steam, as the fixtures' own scripts make them. */
@@ -162,6 +166,11 @@ async function routeEverything(context: BrowserContext, scene: SteamScene): Prom
       if (request.method() === 'POST') scene.steamPosts.push(url.pathname);
       if (url.pathname === '/tradeoffer/new/' && request.method() === 'GET')
         return html(scene.tradeOffer);
+      if (url.pathname === '/dev/apikey') return html(scene.apiKey);
+      if (url.pathname === '/dev/revokekey') {
+        scene.apiKey = fixture('api-key-none');
+        return html(scene.apiKey);
+      }
       if (url.pathname === '/tradeoffer/new/send') {
         return route.fulfill({
           status: scene.sendAnswer.status,
@@ -255,6 +264,7 @@ export const test = base.extend<Fixtures>({
   scene: async ({}, use) => {
     await use({
       tradeOffer: fixture('trade-offer'),
+      apiKey: fixture('api-key'),
       sendAnswer: {
         status: 200,
         body: { tradeofferid: '7300000009', needs_mobile_confirmation: true },

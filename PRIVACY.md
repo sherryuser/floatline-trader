@@ -14,6 +14,8 @@ privacy page, for your account there.
   and the notifications.
 - **On your own Steam inventory page:** each CS2 item's id, color and picture, to show its float and price beside
   it. On anyone else's it looks only at whose it is.
+- **On Steam's API key page:** whether there is a key, to warn you of a scam. Never the key itself; nothing of that page is
+  kept or sent.
 
 It does not see your Steam password, your payment details, your chats or any site but Steam and Floatline. It has
 no analytics and no advertising.
@@ -35,12 +37,26 @@ requirements.
 
 ## What stays in this browser
 
-- The extension's own token for Floatline, in a database only the extension can open, until you disconnect.
-- Your settings, until when you paused the sending, the last state of your open sales, what you were told of already,
-  and what it sent for each sale and what came of it, so that nothing is sent twice.
-- Until the browser closes: the sales being sent and followed, with the buyer's trade link of one to send, and your
-  SteamID with what the toolbar's badge is made of.
+**Until you disconnect, or Floatline ends the connection:**
+
+- The extension's own token for Floatline, in a database only the extension can open.
+- The last state of your open sales, since when your listings are hidden, and until when you paused the sending.
 - Marks of the last Steam tokens it dealt with, from which no token can be had back.
+
+**Until you remove the extension:**
+
+- Your settings, and what you were told of already.
+- What it sent for each sale, to which account, and what came of it, so that nothing is sent twice. What is older than 30 days
+  goes the next time something is written here.
+- A report that Floatline could not be reached for, until it goes.
+- When the connection last changed, and whether Floatline has heard of a disconnect.
+
+**Until the browser closes:**
+
+- The sales being sent and followed, with the buyer's trade link of one to send, and what was last seen of their offers.
+- Your SteamID, with what the toolbar's badge is made of.
+- Whether Steam is signed in as you, when the extension last reported to Floatline, and how far Steam's clock is from this
+  computer's.
 
 Your Steam session id and access token are never written down. They are read when they are needed and dropped
 after. Removing the extension removes everything it kept.

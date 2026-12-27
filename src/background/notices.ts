@@ -85,8 +85,9 @@ export function paidNotice(sale: SellerSale): BrowserNotice {
   };
 }
 
-/** In place of a reference, where a press leads to Steam. */
+/** In place of a reference, where a press leads to Steam, or to the seller's listings on Floatline. */
 const STEAM = 'steam';
+const LISTINGS = 'listings';
 
 export function hiddenNotice(
   state: Exclude<SteamSight['state'], 'not_needed' | 'read'>,
@@ -100,11 +101,11 @@ export function hiddenNotice(
   };
   const one = listings === 1;
   return {
-    id: state === 'refused' ? 'hidden' : `hidden:${STEAM}`,
+    id: `hidden:${state === 'refused' ? LISTINGS : STEAM}`,
     title: one ? 'Your listing is hidden' : 'Your listings are hidden',
     message: `${why[state]} ${one ? '1 listing is' : `${String(listings)} listings are`} hidden until we reconnect.`,
     // Steam's own page mends nothing where Steam refuses the sign-in it has.
-    button: state === 'refused' ? null : 'Open Steam',
+    button: state === 'refused' ? 'My listings' : 'Open Steam',
   };
 }
 
@@ -133,8 +134,12 @@ export function canceledNotice(
 /** Where a press on the notice with this id leads. */
 export function pressOf(
   id: string,
-): { readonly to: 'sale'; readonly reference: string } | { readonly to: 'steam' } | null {
+):
+  | { readonly to: 'sale'; readonly reference: string }
+  | { readonly to: 'steam' | 'listings' }
+  | null {
   const [, about = ''] = id.split(':');
   if (about === STEAM) return { to: 'steam' };
+  if (about === LISTINGS) return { to: 'listings' };
   return saleReferenceSchema.safeParse(about).success ? { to: 'sale', reference: about } : null;
 }

@@ -71,6 +71,7 @@ async function browser() {
     closeTabBehind: (id) => Promise.resolve(void tabs.open.delete(id)),
     notify: () => Promise.resolve(),
     setBadge: () => Promise.resolve(),
+    setTabBadge: () => Promise.resolve(),
     browserName: () => 'Chrome on macOS',
   };
   const floatline = { reachable: true };

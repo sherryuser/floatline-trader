@@ -1076,6 +1076,16 @@ export function createTrading(deps: TradingDeps) {
       .map(({ orderId }) => orderId);
   }
 
+  /** Of those, the ones whose try may have made an offer all the same: its end is not known, and nothing has settled it. */
+  async function maybeOut(): Promise<string[]> {
+    return Object.values(await records())
+      .filter(
+        (attempt) =>
+          !sending.has(attempt.orderId) && attempt.outcome !== 'sent' && holdsUnread(attempt),
+      )
+      .map(({ orderId }) => orderId);
+  }
+
   /** The sales whose offer this browser made, after its own checks of the buyer and of the trade: by order id. */
   async function sentHere(): Promise<string[]> {
     return Object.values(await records())
@@ -1955,6 +1965,7 @@ export function createTrading(deps: TradingDeps) {
     accountNow,
     views,
     triedBefore,
+    maybeOut,
     sentHere,
     waitsForPause,
     isAtWork,

@@ -35,6 +35,7 @@ const STEAM_PAGES = [
       (page) => `https://steamcommunity.com/${kind}/*/${page}`,
     ),
   ),
+  ...['', '/*', '?*'].map((end) => `https://steamcommunity.com/dev/apikey${end}`),
 ];
 
 /** The scripts a browser runs on an address: a match pattern's `*` stands for anything, a slash too. */
@@ -118,7 +119,7 @@ describe('the manifest', () => {
     }
   });
 
-  it('runs only on Steam’s trade offer, sent offers and inventory pages', () => {
+  it('runs only on Steam’s trade offer, sent offers, inventory and API key pages', () => {
     const pages = new Set(local.content_scripts.flatMap((script) => script.matches));
     expect([...pages].sort()).toEqual([...STEAM_PAGES].sort());
     expect(JSON.stringify(local)).not.toContain('<all_urls>');
@@ -147,6 +148,14 @@ describe('the manifest', () => {
         expect(at(page), page).toEqual([]);
       }
     }
+    for (const page of ['apikey', 'apikey/', 'apikey?l=english']) {
+      expect(scriptsOn(`https://steamcommunity.com/dev/${page}`), page).toEqual([
+        'api-key-warning.js',
+      ]);
+    }
+    for (const page of ['', 'apikeys', 'apiterms', 'registerkey', 'revokekey']) {
+      expect(scriptsOn(`https://steamcommunity.com/dev/${page}`), page).toEqual([]);
+    }
   });
 
   it('puts exactly these scripts on exactly these pages', () => {
@@ -162,6 +171,7 @@ describe('the manifest', () => {
       ['sent-offers-agent.js', 2, 'MAIN'],
       ['sent-offers-panel.js', 2, 'ISOLATED'],
       ['inventory-overlay.js', 6, 'ISOLATED'],
+      ['api-key-warning.js', 3, 'ISOLATED'],
     ]);
   });
 

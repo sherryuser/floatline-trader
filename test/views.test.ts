@@ -53,6 +53,7 @@ const pairedState: Paired = {
   follow: {},
   askSeller: [],
   tried: [],
+  maybeOut: [],
   sentHere: [],
   renewing: false,
   browser: 'Chrome on macOS',
@@ -312,6 +313,13 @@ describe('the popup', () => {
     expect(rowOf(popup, toSend)).toContain('The last try did not go through. Press Send.');
     popup.querySelector<HTMLButtonElement>(`[data-testid="send-${toSend.orderId}"]`)?.click();
     expect(pressed).toEqual([toSend.orderId]);
+  });
+
+  it('says of a try whose end is not known that its offer may be out, and leads to the sent offers first', () => {
+    const row = rowOf(draw({ tried: [toSend.orderId], maybeOut: [toSend.orderId] }), toSend);
+    expect(row).toContain('An offer for this sale may be out already. Look at your sent offers.');
+    expect(row).toContain('Open offers');
+    expect(row).not.toContain('did not go through');
   });
 
   it('says what Floatline kept of the extension’s look at each trade', () => {

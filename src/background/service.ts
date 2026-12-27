@@ -32,7 +32,7 @@ import type {
   Settings,
   SteamAccountState,
 } from '../messages.ts';
-import { saleUrl } from '../site-paths.ts';
+import { listingsUrl, saleUrl } from '../site-paths.ts';
 import { acceptedNotice, hiddenNotice, paidNotice, pressOf, soldNotice } from './notices.ts';
 import type { BrowserNotice } from './notices.ts';
 import { AT_WORK, createTrading } from './trading.ts';
@@ -65,6 +65,8 @@ export interface Platform {
   notify(notice: BrowserNotice): Promise<void>;
   /** The toolbar button's badge (four characters at most), what pointing at it says, and its color; with gray, the button's too. */
   setBadge(text: string, title: string, tone: BadgeTone): Promise<void>;
+  /** The same for one tab, in place of what the others show; null: as they do again. A tab that goes elsewhere does by itself. */
+  setTabBadge(tabId: number, title: string | null): Promise<void>;
   /** "Chrome on macOS": how Account › Trading setup will name this extension. */
   browserName(): string;
 }
@@ -137,6 +139,7 @@ const STEAM_PAGE_REQUESTS: ReadonlySet<Request['kind']> = new Set([
   'sent_offers_page',
   'report_cancelled',
   'inventory_overlay',
+  'key_page',
 ]);
 
 /**
@@ -304,14 +307,17 @@ function sameTradeLink(a: string, b: string): boolean {
   }
 }
 
-function isNewTradeOfferPage(url: string): boolean {
+function isPageOfSteams(url: string, path: RegExp): boolean {
   try {
     const parsed = new URL(url);
-    return parsed.origin === 'https://steamcommunity.com' && parsed.pathname === '/tradeoffer/new/';
+    return parsed.origin === 'https://steamcommunity.com' && path.test(parsed.pathname);
   } catch {
     return false;
   }
 }
+
+const isNewTradeOfferPage = (url: string) => isPageOfSteams(url, /^\/tradeoffer\/new\/$/);
+const isKeyPage = (url: string) => isPageOfSteams(url, /^\/dev\/apikey(\/|$)/);
 
 /** A sale the buyer has accepted, as far as the API's states show it: the copy left the seller. */
 function isPastSent(state: SellerSale['state']['state']): boolean {
@@ -376,6 +382,8 @@ export function createService(
   async function noteFailure(failure: ApiFailure): Promise<Problem> {
     if (failure.kind === 'refused' && failure.code === 'extension_unauthenticated') {
       await platform.removeToken();
+      await sight.forget();
+      await startAnew();
       await connectionChanged();
       await forgetBadge();
     }
@@ -807,6 +815,7 @@ export function createService(
                 follow: await trading.views(),
                 askSeller: [],
                 tried: [],
+                maybeOut: [],
                 sentHere: [],
                 renewing: await sight.renewing(),
                 browser: platform.browserName(),
@@ -840,6 +849,7 @@ export function createService(
           follow: await trading.views(),
           askSeller,
           tried,
+          maybeOut: await trading.maybeOut(),
           sentHere: await trading.sentHere(),
           renewing: await sight.renewing(),
           browser: platform.browserName(),
@@ -1028,6 +1038,12 @@ export function createService(
         if (!answer.ok) return { state: 'problem', problem: await noteFailure(answer.failure) };
         return { state: 'answered', inventory: answer.value, siteOrigin };
       }
+      case 'key_page': {
+        if (sender.from === 'steam_page' && sender.tabId !== null && isKeyPage(sender.url)) {
+          await platform.setTabBadge(sender.tabId, request.warns ? 'Scam warning' : null);
+        }
+        return { done: true };
+      }
       case 'follow':
         await trading.followForPopup();
         await showBadge();
@@ -1128,6 +1144,7 @@ export function createService(
   async function noticePressed(id: string): Promise<void> {
     const press = pressOf(id);
     if (press?.to === 'sale') await platform.openTab(saleUrl(siteOrigin, press.reference));
+    if (press?.to === 'listings') await platform.openTab(listingsUrl(siteOrigin));
     if (press?.to === 'steam') await openSteam();
   }
 

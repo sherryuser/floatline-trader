@@ -72,6 +72,8 @@ export const requestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('sent_offers_page') }),
   z.object({ kind: z.literal('report_cancelled'), orderId: uuid, tradeOfferId: steamNumber }),
   z.object({ kind: z.literal('inventory_overlay') }),
+  /** A tab shows Steam's API key page, with the warning on it or without: the toolbar's button says so there. */
+  z.object({ kind: z.literal('key_page'), warns: z.boolean() }),
   /** Follow the seller's sales on Steam now (the popup asks when it opens). */
   z.object({ kind: z.literal('follow') }),
   /** The seller's Send, which a sale tried before waits for: the worker sends its offer to Steam. */
@@ -116,6 +118,8 @@ export type PopupState =
       readonly askSeller: readonly string[];
       /** The sales whose earlier try left no offer: the worker sends them again only on a press. */
       readonly tried: readonly string[];
+      /** Of those, by order id, the ones whose try may have made an offer all the same. */
+      readonly maybeOut: readonly string[];
       /** The sales whose offer this browser made, after its own checks. */
       readonly sentHere: readonly string[];
       /** Whether a page of Steam's is open behind the seller's now, to renew a session that ended. */
@@ -339,6 +343,7 @@ export interface Responses {
   sent_offers_page: SentOffersPageState;
   report_cancelled: ReportOutcome;
   inventory_overlay: InventoryOverlayState;
+  key_page: { readonly done: true };
   follow: { readonly done: true };
   send_offer: SendOutcome;
   by_hand_allowed: { readonly allowed: boolean };

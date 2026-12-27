@@ -21,6 +21,7 @@ const BUDGETS: Readonly<Record<string, number>> = {
   'sent-offers-agent': 4_000,
   'sent-offers-panel': 48_000,
   'inventory-overlay': 52_000,
+  'api-key-warning': 30_000,
 };
 
 /** Geist Mono's three weights, as data. */

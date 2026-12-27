@@ -34,6 +34,8 @@ let pendingCode: string | null = null;
 let prompt: ReplaceQuestion | null = null;
 /** What the last action came to, shown above the sales. */
 let notice: Notice | null = null;
+/** Where the sale stood that the notice says is not done; null when it says that something is. */
+let stoppedAt: { readonly orderId: string; readonly state: string } | null = null;
 /** Sales whose Send or Cancel is under way. */
 const busy = new Set<string>();
 /** The sale that had just sold as the popup opened. */
@@ -65,6 +67,11 @@ function goesOn(next: PopupState, orderId: string): boolean {
   );
 }
 
+function stateOf(next: PopupState | null, orderId: string): string | null {
+  if (next?.paired !== true || next.popup === null) return null;
+  return next.popup.sales.find((sale) => sale.orderId === orderId)?.state.state ?? null;
+}
+
 /** Asked for more than once at a time, the last answer asked for is the one shown. */
 let asked = 0;
 let shown = 0;
@@ -77,6 +84,12 @@ async function load(): Promise<void> {
   shown = mine;
   state = next;
   checkedAt = new Date();
+  // Done after all: the sale's own steps say so, and not what stopped it before.
+  const isKnown = !next.paired || next.popup !== null;
+  if (stoppedAt !== null && isKnown && stateOf(next, stoppedAt.orderId) !== stoppedAt.state) {
+    notice = null;
+    stoppedAt = null;
+  }
   // The worker could not send the offer while its sale was open: the overview says why, and what to do.
   if (byItself && news !== null && !goesOn(next, news)) {
     byItself = false;
@@ -106,6 +119,9 @@ async function exchange(code: string, replace: boolean): Promise<void> {
   }
   await load();
 }
+
+const isDone = ({ state: came }: SendOutcome | CancelOutcome) =>
+  came !== 'not_sent' && came !== 'not_cancelled';
 
 function sentNotice(orderId: string, outcome: SendOutcome): Notice {
   if (outcome.state === 'not_sent') {
@@ -176,9 +192,14 @@ async function pressed<R extends Extract<Request, { kind: 'send_offer' | 'cancel
   busy.add(orderId);
   notice = null;
   draw();
-  const said = await ask(request).then(say, () => NO_ANSWER);
+  const at = stateOf(state, orderId);
+  const { said, done } = await ask(request).then(
+    (outcome) => ({ said: say(outcome), done: isDone(outcome) }),
+    () => ({ said: NO_ANSWER, done: false }),
+  );
   busy.delete(orderId);
   notice = said;
+  stoppedAt = done || at === null ? null : { orderId, state: at };
   await load();
 }
 
@@ -196,6 +217,7 @@ function openOnSteam(
       message: problem?.message ?? 'This sale is no longer waiting for your offer.',
       fallback: fallback === null ? null : { orderId: request.orderId, to: fallback },
     };
+    stoppedAt = null;
     await load();
   });
 }

@@ -443,6 +443,17 @@ describe('the seller’s Steam session', () => {
     expect(textOf('src/background/service.ts')).toContain('readSignInCookies(null, null)');
   });
 
+  it('is not the only thing kept from every script: nothing reads Steam’s API key page but for one button', () => {
+    const reads =
+      /textContent|innerText|innerHTML|outerHTML|nodeValue|\.value\b|getAttribute|FormData|cloneNode/;
+    const files = FILES.filter(({ path }) => path.startsWith('src/steam/api-key/'));
+    expect(files.length).toBeGreaterThan(0);
+    expect(filesWith(reads, files)).toEqual([]);
+    expect(
+      filesWith(reads, [{ path: 'a.ts', text: 'form.querySelector("p").textContent' }]),
+    ).toEqual(['a.ts']);
+  });
+
   it('leaves nothing raw in what is read out of an answer: every reader, on answers full of what must stay', () => {
     // Every function `answers.ts` gives out has its case: one more there needs one more here.
     const cases: Record<keyof typeof answers | keyof typeof sendAnswer, () => unknown> = {

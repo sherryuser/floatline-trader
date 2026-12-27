@@ -26,13 +26,19 @@ Everything it reads and sends is listed here, with the file to check it in.
 4. **It follows the offer** and the trade on Steam. The popup shows where each sale stands, and the toolbar's badge
    how many offers are still to be sent or confirmed, or a red mark when Steam or your trading setup needs you.
 
-You can pause the sending for an hour, in the popup's settings: the toolbar's button is gray meanwhile. A Send you press
-yourself still goes, and so does the offer of a sale whose time would run out within half an hour of the pause's end.
+You can pause the sending for an hour, in the popup's settings: the toolbar's button is gray meanwhile, unless it has the red
+mark. The extension still follows your sales and cancels what is over. A Send you press yourself still goes, and so does the
+offer of a sale whose time would run out within half an hour of the pause's end.
+
+Its notifications tell you of a sale, an offer to confirm, a buyer who accepted and a payout, each with a switch in the
+settings; and of an offer that did not go, one it canceled and listings that are hidden. A press on one opens the sale or
+your listings on Floatline, or Steam where that is what needs you.
 
 What has "Soon" on it, in the popup and on the welcome page, is not built yet.
 
 On your own Steam inventory it also shows each item's float and Floatline price. You can switch that
-off.
+off. And on Steam's API key page it warns of a scam: sites that have you make a key, to cancel your real trade offers with
+it. Floatline never needs one.
 
 **What has been seen on the real Steam:** connecting, sending an offer, its confirmation on the phone and
 the buyer accepting it. Canceling an offer and noticing a reversed trade are built, and tested against a
@@ -43,18 +49,18 @@ stand-in for Steam only.
 The manifest is made by [`src/manifest.ts`](src/manifest.ts).
 [`test/manifest.test.ts`](test/manifest.test.ts) fails if anything is added.
 
-| Permission                                                    | Why                                                                                                                                                                     |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storage`                                                     | Your settings, what it last saw of your sales, and what it sent for each                                                                                                |
-| `alarms`                                                      | To look at your sales while the browser is open: twice a minute, or once before Chrome 120                                                                              |
-| `notifications`                                               | To tell you of a sale, of an offer to confirm, of one the buyer accepted, of one that did not go, of one it canceled, of a payout, and that your listings are hidden    |
-| `cookies`                                                     | To read two cookies of steamcommunity.com: your sign-in and its session id. None are changed                                                                            |
-| `declarativeNetRequestWithHostAccess`                         | To set the two headers Steam asks for on the extension's own send and cancel requests                                                                                   |
-| Floatline's API                                               | To read your sales, to report their offers and, while Floatline asks for one, to send the token described below                                                         |
-| `https://steamcommunity.com/*`                                | To read who is signed in, check the buyer's offer page, and send or cancel a sale's offer                                                                               |
-| `https://api.steampowered.com/*`                              | To read your sent offers and your trade history                                                                                                                         |
-| Scripts on Steam's new offer, sent offers and inventory pages | A panel that checks an offer you send by hand, a mark on a sale's offer with a button to cancel it, and float and price                                                 |
-| Messages from Floatline's site                                | So that the site you are signed in to can hand over a pairing code, say that a sale changed, ask for a sale's offer to be sent, and ask whether you may make it by hand |
+| Permission                                                             | Why                                                                                                                                                                        |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                                                              | Your settings, what it last saw of your sales, and what it sent for each                                                                                                   |
+| `alarms`                                                               | To look at your sales while the browser is open: twice a minute, or once before Chrome 120                                                                                 |
+| `notifications`                                                        | To tell you of a sale, of an offer to confirm, of one the buyer accepted, of one that did not go, of one it canceled, of a payout, and that your listings are hidden       |
+| `cookies`                                                              | To read two cookies of steamcommunity.com: your sign-in and its session id. None are changed                                                                               |
+| `declarativeNetRequestWithHostAccess`                                  | To set the two headers Steam asks for on the extension's own send and cancel requests                                                                                      |
+| Floatline's API                                                        | To read your sales, to report their offers and, while Floatline asks for one, to send the token described below                                                            |
+| `https://steamcommunity.com/*`                                         | To read who is signed in, check the buyer's offer page, and send or cancel a sale's offer                                                                                  |
+| `https://api.steampowered.com/*`                                       | To read your sent offers and your trade history                                                                                                                            |
+| Scripts on Steam's new offer, sent offers, inventory and API key pages | A panel that checks an offer you send by hand, a mark on a sale's offer with a button to cancel it, float and price, and a warning of a scam with a button to revoke a key |
+| Messages from Floatline's site                                         | So that the site you are signed in to can hand over a pairing code, say that a sale changed, ask for a sale's offer to be sent, and ask whether you may make it by hand    |
 
 It has no access to any other site or any other site's cookies, and no `tabs`, `scripting` or `webRequest`
 permission. Only the code in the package runs. The popup and the welcome page also load stylesheets of fonts from
@@ -102,6 +108,9 @@ there and reads nothing of it.
 - **Your sent offers**: each offer's number, whether it waits for the Steam app, and whether it can be canceled.
 - **Your own inventory**: each CS2 item's id, color and picture. Whose it is stands in the page's own scripts, which
   it searches for that one word. On anyone else's inventory it does nothing more.
+- **Steam's API key page**: only whether there is a key to revoke, never the key. "Revoke my key" presses Steam's own
+  button, and only when you press it. Nothing of this page is kept or sent
+  ([`src/steam/api-key/`](src/steam/api-key/)).
 
 None of these scripts reads your session or the extension's token:
 [`test/isolation.test.ts`](test/isolation.test.ts) looks through each, as it is built, for the names of both.
@@ -200,6 +209,9 @@ Unit tests, then the built extension in a headless Chromium against stand-ins fo
 network, unless `FLOATLINE_SCREENSHOTS` names a folder for pictures
 ([`e2e/screenshots.spec.ts`](e2e/screenshots.spec.ts)): a run with it set loads the fonts.
 
+The browser tests take ports 3391, 3392, 3393 and 3196 of your computer, and do not start while one of them is taken: one
+run at a time.
+
 The tests ask for a newer Node than the build, because of jsdom: 22.22.2 or later, 24.15 or later, or 26 and up.
 
 Three kinds of test are not here, because they need Floatline's own repository: the extension against the real API and
@@ -213,8 +225,8 @@ Found a problem? [SECURITY.md](SECURITY.md) says how to report it privately.
 ## License
 
 [MIT](LICENSE), for the code. **The Floatline name and mark are not under it** (`assets/mark.svg`,
-`assets/mark-small.svg`, `assets/mark-small-paused.svg`, `assets/app-icon.svg` and the toolbar's icons), and no right to use them is given. Nor are these
-parts, made by others:
+`assets/mark-small.svg`, `assets/mark-small-paused.svg`, `assets/app-icon.svg` and the toolbar's icons), and no right to
+use them is given. Nor are these parts, made by others:
 
 - Zod, which checks what the extension is sent, is built into the package: MIT.
 - Geist Mono, in `assets/fonts/geist-mono/`: SIL Open Font License 1.1, its text beside it.

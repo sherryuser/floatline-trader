@@ -16,6 +16,7 @@ export const SCRIPT_ENTRIES = {
   'sent-offers-agent': 'src/steam/sent-offers/agent-main.ts',
   'sent-offers-panel': 'src/steam/sent-offers/panel.ts',
   'inventory-overlay': 'src/steam/inventory/overlay.ts',
+  'api-key-warning': 'src/steam/api-key/main.ts',
 } as const;
 
 export type ScriptName = keyof typeof SCRIPT_ENTRIES;
@@ -31,6 +32,7 @@ export const STEAM_PAGE_SCRIPTS: readonly ScriptName[] = [
   'sent-offers-agent',
   'sent-offers-panel',
   'inventory-overlay',
+  'api-key-warning',
 ];
 
 /** `import css from './x.css?inline'`: the stylesheet, bundled, as text (for Steam pages). */

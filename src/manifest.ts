@@ -41,6 +41,11 @@ export const STEAM_PAGES = {
     'https://steamcommunity.com/profiles/*/inventory/*',
     'https://steamcommunity.com/profiles/*/inventory?*',
   ],
+  apiKey: [
+    'https://steamcommunity.com/dev/apikey',
+    'https://steamcommunity.com/dev/apikey/*',
+    'https://steamcommunity.com/dev/apikey?*',
+  ],
 } as const;
 
 export interface ManifestSettings {
@@ -138,6 +143,11 @@ export function buildManifest(settings: ManifestSettings) {
       {
         matches: [...STEAM_PAGES.inventory],
         js: ['inventory-overlay.js'],
+        run_at: 'document_idle',
+      },
+      {
+        matches: [...STEAM_PAGES.apiKey],
+        js: ['api-key-warning.js'],
         run_at: 'document_idle',
       },
     ],

@@ -1,0 +1,39 @@
+<!doctype html>
+<!--
+  A hand-written stand-in for Steam's API key page (/dev/apikey) of an account that has a key, shaped like the real one where the
+  extension depends on it, as far as it is known: the content in #mainContents, and Steam's own form. The key is made up.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Steam Community :: Steam Web API Key</title>
+    <style>
+      body {
+        margin: 0;
+        background: #1b2838;
+        color: #c6d0da;
+        font:
+          13px Arial,
+          sans-serif;
+      }
+      #mainContents {
+        width: 940px;
+        margin: 0 auto;
+        padding: 22px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="mainContents">
+      <div id="bodyContents_ex">
+        <h2>Your Steam Web API Key</h2>
+        <p>Key: THE-MADE-UP-KEY-ITSELF</p>
+        <p>Domain Name: steam-trade-check.example</p>
+        <form action="https://steamcommunity.com/dev/revokekey" method="POST" id="editForm">
+          <input type="hidden" name="sessionid" value="made-up-session" />
+          <input type="submit" name="Revoke" value="Revoke My Steam Web API Key" />
+        </form>
+      </div>
+    </div>
+  </body>
+</html>

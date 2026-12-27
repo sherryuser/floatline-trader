@@ -18,6 +18,7 @@ const STEAM_PAGE_SCRIPTS = {
   'trade-offer-panel': 'src/steam/trade-offer/panel.ts',
   'sent-offers-panel': 'src/steam/sent-offers/panel.ts',
   'inventory-overlay': 'src/steam/inventory/overlay.ts',
+  'api-key-warning': 'src/steam/api-key/main.ts',
 } as const;
 
 const AGENTS = {

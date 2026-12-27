@@ -50,10 +50,13 @@ export function matterOf(state: Paired, sale: SellerSale): Matter | null {
   if (sale.state.state !== 'to_send' && sale.state.state !== 'cancel_offer') return null;
   const follow = state.follow[sale.orderId];
   const asked = state.askSeller.includes(sale.orderId);
+  const unsure = asked || state.maybeOut.includes(sale.orderId);
   const tried = state.tried.includes(sale.orderId) ? TRIED_BEFORE : null;
-  const message = follow?.problem?.message ?? (asked ? MAY_BE_OUT : tried);
+  const said = follow?.problem ?? null;
+  const message = said?.message ?? (unsure ? MAY_BE_OUT : tried);
   if (message === null) return null;
-  return { message, asked, fallback: asked ? 'sent_offers' : (follow?.fallback ?? null) };
+  const looks = asked || (said === null && unsure);
+  return { message, asked, fallback: looks ? 'sent_offers' : (follow?.fallback ?? null) };
 }
 
 /** Whether nothing goes by itself for this sale: its own matter, or Steam's in this browser. */

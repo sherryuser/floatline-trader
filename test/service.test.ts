@@ -28,6 +28,7 @@ function setup(options: { readonly reachable?: () => boolean } = {}) {
   const local = new Map<string, unknown>();
   const session = new Map<string, unknown>();
   const notifications: BrowserNotice[] = [];
+  const tabBadges: (readonly [number, string | null])[] = [];
   const badges: string[] = [];
   const opened: string[] = [];
   const secrets = new Map<string, string>();
@@ -73,6 +74,10 @@ function setup(options: { readonly reachable?: () => boolean } = {}) {
       badges.push(text);
       return Promise.resolve();
     },
+    setTabBadge: (tabId, title) => {
+      tabBadges.push([tabId, title]);
+      return Promise.resolve();
+    },
     browserName: () => 'Chrome on macOS',
   };
   const stub = stubFetch(world);
@@ -95,7 +100,7 @@ function setup(options: { readonly reachable?: () => boolean } = {}) {
       cookies: () => Promise.resolve(readSignInCookies(`${STUB_SELLER_STEAM_ID}%7C%7C`, null)),
     },
   });
-  return { world, local, session, secrets, notifications, badges, opened, service };
+  return { world, local, session, secrets, notifications, badges, tabBadges, opened, service };
 }
 
 async function paired(options: { readonly reachable?: () => boolean } = {}) {
@@ -306,11 +311,16 @@ describe('the popup', () => {
   });
 
   it('forgets a token the API no longer takes, and asks to pair again', async () => {
-    const { service, world, secrets } = await paired();
+    const { service, world, secrets, local } = await paired();
+    await service.handle({ kind: 'pause', on: true }, extensionPage);
+    const kept = ['knownSaleStates', 'pausedUntil'];
+    expect(kept.filter((key) => local.has(key))).toEqual(kept);
     world.tokens.clear();
     const state = await service.handle({ kind: 'popup' }, extensionPage);
     expect(state.paired).toBe(false);
     expect(secrets.has('token')).toBe(false);
+    // And with it what was kept of that connection, as when the seller ends it.
+    expect(kept.filter((key) => local.has(key))).toEqual([]);
   });
 
   it('may not be asked for by a script on a Steam page', async () => {
@@ -407,13 +417,15 @@ describe('notifications', () => {
     await service.noticePressed('sold:FL-7K2M9Q');
     await service.noticePressed('canceled:FL-7K2M9Q:7300000002');
     await service.noticePressed('hidden:steam');
-    // What an earlier version left in the browser's list; Steam that refuses the sign-in, which its page does not mend.
+    // Steam that refuses the sign-in, which its page does not mend: Floatline says what buyers see.
+    await service.noticePressed('hidden:listings');
+    // What an earlier version left in the browser's list.
     await service.noticePressed(`sold:${STUB_ORDERS.toSend}`);
-    await service.noticePressed('hidden');
     expect(opened).toEqual([
       `${SITE}/list?sale=FL-7K2M9Q`,
       `${SITE}/list?sale=FL-7K2M9Q`,
       'https://steamcommunity.com/login/home/?goto=my%2Ftradeoffers',
+      `${SITE}/list?tab=mine`,
     ]);
   });
 
@@ -595,6 +607,28 @@ describe('cancelling an offer', () => {
     );
     expect(right).toEqual({ state: 'reported' });
     expect(world.cancelled).toEqual([STUB_ORDERS.cancel]);
+  });
+});
+
+describe('Steam’s API key page', () => {
+  it('has the warning said on the toolbar’s button for its own tab, linked or not, and no other page has', async () => {
+    const { service, tabBadges, world } = setup();
+    const keyPage = 'https://steamcommunity.com/dev/apikey?l=english';
+    await service.handle({ kind: 'key_page', warns: true }, steamPage(keyPage, 7));
+    await service.handle({ kind: 'key_page', warns: false }, steamPage(keyPage, 7));
+    for (const url of [
+      'https://steamcommunity.com/id/someone/inventory/',
+      'https://steamcommunity.com/dev/apikeys',
+      'https://steamcommunity.com.evil.example/dev/apikey',
+    ]) {
+      await service.handle({ kind: 'key_page', warns: true }, steamPage(url, 8));
+    }
+    expect(tabBadges).toEqual([
+      [7, 'Scam warning'],
+      [7, null],
+    ]);
+    // Floatline hears nothing of it.
+    expect(world.requests).toEqual([]);
   });
 });
 

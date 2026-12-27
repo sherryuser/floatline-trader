@@ -111,6 +111,7 @@ function setup(options: Setup = {}) {
       notifications.push(notice);
       return Promise.resolve();
     },
+    setTabBadge: () => Promise.resolve(),
     setBadge: (text, title, tone) => {
       badges.push(text === '' ? '' : `${tone} ${text} ${title}`);
       return Promise.resolve();
@@ -957,6 +958,10 @@ describe('an offer goes out by itself', () => {
     const told = first.notifications.filter((item) => item.title === 'Offer not sent');
     expect(told.map((item) => item.id)).toEqual(['not-sent:FL-7K2M9Q']);
     expect(told[0]?.message).toContain('You have sent too many trade offers');
+
+    // Steam ruled that one out: nothing of it can be out.
+    const refused = await first.service.handle({ kind: 'popup' }, page);
+    expect(refused.paired && [refused.tried, refused.maybeOut]).toEqual([[STUB_ORDERS.toSend], []]);
 
     // The browser is closed and opened: what its session held is gone, what was tried is not.
     steam.send = 'ok';

@@ -195,6 +195,16 @@ const platform: Platform = {
     await chrome.action.setIcon({ path: toolbarIcon(tone) });
     await chrome.action.setTitle({ title });
   },
+  setTabBadge: async (tabId, title) => {
+    const color = title === null ? await chrome.action.getBadgeBackgroundColor({}) : BADGE.coral;
+    // Refused once the tab is closed.
+    await Promise.allSettled([
+      chrome.action.setBadgeBackgroundColor({ tabId, color }),
+      // With no text the tab shows what the others do, and with no title the extension's name.
+      chrome.action.setBadgeText(title === null ? { tabId } : { tabId, text: '!' }),
+      chrome.action.setTitle({ tabId, title: title ?? '' }),
+    ]);
+  },
   browserName,
 };
 

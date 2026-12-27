@@ -18,6 +18,11 @@ export const SITE_PATHS = {
   privacy: '/privacy',
 } as const;
 
+/** The seller's listings on the site, which say why they are hidden. */
+export function listingsUrl(siteOrigin: string): string {
+  return `${siteUrl(siteOrigin, SITE_PATHS.list)}?tab=mine`;
+}
+
 /** One of the seller's sales on the site, with its steps. */
 export function saleUrl(siteOrigin: string, reference: string): string {
   return `${siteUrl(siteOrigin, SITE_PATHS.list)}?sale=${encodeURIComponent(reference)}`;

@@ -6,7 +6,10 @@
 export const PAUSE_MS = 60 * 60_000;
 /** What is left to send in, after a pause, for a sale to wait for its end. */
 const LEFT_AFTER_MS = 30 * 60_000;
-/** A clock put right by a little does not end a pause; one set back by more does, or the pause would outlive its hour. */
+/**
+ * A clock put right by a little does not end a pause just begun. One set back by more than has passed of it does; by less, it
+ * lengthens the pause by as much, for nothing here tells that from time that has not passed yet.
+ */
 const CLOCK_MAY_MOVE_MS = 60_000;
 
 /** What is left of the pause by the clock it was begun by; 0 where there is none, or no longer. */
