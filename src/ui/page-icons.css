@@ -1,0 +1,32 @@
+/* The icons of the extension's own pages: on Steam's, each would be data in every script. */
+.ext-icon[data-icon='settings'] {
+  --ext-icon: url('../../assets/icons/settings-bold-duotone.svg');
+}
+
+.ext-icon[data-icon='plane'] {
+  --ext-icon: url('../../assets/icons/plain-bold-duotone.svg');
+}
+
+.ext-icon[data-icon='sell'] {
+  --ext-icon: url('../../assets/icons/fl-sell-a.svg');
+}
+
+.ext-icon[data-icon='lock'] {
+  --ext-icon: url('../../assets/icons/lock-keyhole-bold-duotone.svg');
+}
+
+.ext-icon[data-icon='phone'] {
+  --ext-icon: url('../../assets/icons/smartphone-2-bold-duotone.svg');
+}
+
+.ext-icon[data-icon='clock'] {
+  --ext-icon: url('../../assets/icons/clock-circle-bold-duotone.svg');
+}
+
+.ext-icon[data-icon='refresh'] {
+  --ext-icon: url('../../assets/icons/refresh-bold-duotone.svg');
+}
+
+.ext-icon[data-icon='widget'] {
+  --ext-icon: url('../../assets/icons/widget-5-bold-duotone.svg');
+}

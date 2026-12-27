@@ -1,0 +1,46 @@
+/* The code typed by hand (`code-form.ts`). */
+.code-by-hand {
+  font: var(--weight-bold) var(--text-12-5) var(--font-body);
+  color: var(--fl-sand-light);
+}
+
+.code-by-hand > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.code-agreement {
+  margin-top: 12px;
+  font: var(--weight-medium) var(--text-12) / 1.45 var(--font-body);
+  color: var(--fl-sand);
+}
+
+.code-agreement a {
+  color: var(--fl-gold-300);
+}
+
+.code-form {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: 12px;
+}
+
+.code-field {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--ext-glass-16);
+  border-radius: var(--radius-13);
+  background: var(--ext-well-fill);
+  color: var(--fl-cream);
+  font: var(--weight-semibold) var(--text-16) var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.code-problem {
+  margin-top: 12px;
+  font: var(--weight-medium) var(--text-12) / 1.45 var(--font-body);
+  color: var(--fl-negative);
+}

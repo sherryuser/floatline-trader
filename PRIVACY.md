@@ -10,7 +10,7 @@ privacy page, for your account there.
   own pages.
 - **Your sent offers and your trade history on Steam**, to find the ones that belong to your sales. Read while a
   sale of yours is open, and for up to 14 days after one that ended with the buyer's money back.
-- **Your sales and balance on Floatline**, for the popup.
+- **Your sales, your balance and how many listings you have for sale on Floatline**, for the popup and the toolbar's badge.
 - **On your own Steam inventory page:** each CS2 item's id, color and picture, to show its float and price beside
   it. On anyone else's it looks only at whose it is.
 
@@ -37,7 +37,8 @@ requirements.
 - The extension's own token for Floatline, in a database only the extension can open, until you disconnect.
 - Your settings, the last state of your open sales, the alerts you have seen, and what it sent for each sale and
   what came of it, so that nothing is sent twice.
-- Until the browser closes: the sales being sent and followed, with the buyer's trade link of one to send.
+- Until the browser closes: the sales being sent and followed, with the buyer's trade link of one to send, and your
+  SteamID with what the toolbar's badge is made of.
 - Marks of the last Steam tokens it dealt with, from which no token can be had back.
 
 Your Steam session id and access token are never written down. They are read when they are needed and dropped

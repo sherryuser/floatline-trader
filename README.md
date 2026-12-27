@@ -23,7 +23,10 @@ Everything it reads and sends is listed here, with the file to check it in.
    trade on either side, it sends nothing and says so.
 3. **You confirm it** in the Steam Mobile app, or from Steam's email if your account has no app. Check the item and
    who it goes to. The extension cannot confirm for you.
-4. **It follows the offer** and the trade on Steam. The popup shows where each sale stands.
+4. **It follows the offer** and the trade on Steam. The popup shows where each sale stands, and the toolbar's badge
+   how many offers wait for you to send or confirm, or a red mark when something stands in the way of them all.
+
+What stands in the popup with "Soon" on it is not built yet.
 
 On your own Steam inventory it also shows each item's float and Floatline price. You can switch that
 off.
@@ -114,13 +117,13 @@ says the extension's version, and once you are connected carries its own token.
 | While Floatline asks     | The access token above. If Steam is signed in as somebody else: that it is, not who                                                                                   |
 | You disconnect           | Nothing: it ends the extension's token                                                                                                                                |
 
-It also reads from Floatline: your balance and sales for the popup, the sale to send with the buyer's trade
+It also reads from Floatline: your balance, your sales and how many listings you have for sale, for the popup, the sale to send with the buyer's trade
 link, and prices for your inventory.
 
 **To Steam** ([`src/background/steam/web.ts`](src/background/steam/web.ts)): reads of your sent offers, your
-trade history, the buyer's offer page and, when the cookies do not give your session, Steam does not take the
-token in them or Steam gives no answer, up to three pages of yours: the home page, your trade history and the page where
-you edit your profile. And two requests that change something, sending a sale's offer and canceling one.
+trade history, the buyer's offer page and, when the cookies do not give your session, or Steam does not take the
+token in them, gives no answer or sends a page on, up to three pages of yours: the home page, your trade history and the
+page where you edit your profile. And two requests that change something, sending a sale's offer and canceling one.
 
 It reads all your sent offers and trades to find those of your sales. It asks Steam for them only while Floatline has a
 sale of yours to follow: one that is open and, for up to 14 days, one that ended with the buyer's money back, since its
@@ -205,15 +208,17 @@ Found a problem? [SECURITY.md](SECURITY.md) says how to report it privately.
 
 ## License
 
-[MIT](LICENSE), for the code. **The Floatline name and mark are not under it**, and no right to use them is given. Nor
-are these parts, made by others:
+[MIT](LICENSE), for the code. **The Floatline name and mark are not under it** (`assets/mark.svg`,
+`assets/mark-small.svg`, `assets/app-icon.svg` and the toolbar's icons), and no right to use them is given. Nor are these
+parts, made by others:
 
 - Zod, which checks what the extension is sent, is built into the package: MIT.
 - Geist Mono, in `assets/fonts/geist-mono/`: SIL Open Font License 1.1, its text beside it.
 - The interface icons in `assets/icons/`: the [Solar set](https://icon-sets.iconify.design/solar/) by 480 Design,
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Their files were changed: some attributes were taken out.
-- The paisley in `assets/paisley.svg`, from which the pattern and the toolbar's icons are drawn: by Aliraeisdanaei, from
-  Wikimedia Commons, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), but for `fl-sell-a.svg`, which is Floatline's own. Their
+  files were changed: some attributes were taken out.
+- The paisley in the pattern `assets/paisley-tile.svg`: by Aliraeisdanaei, from Wikimedia Commons,
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - The hash in `src/background/steam/hash.ts`: cyrb53 by bryc, in the public domain.
 
 How Steam's requests and answers are shaped was learned from Steam's own pages, public notes on its Web API and other

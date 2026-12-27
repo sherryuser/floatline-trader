@@ -69,6 +69,16 @@ function sends(steam: { requests: readonly { path: string }[] }): number {
   return steam.requests.filter((request) => request.path === '/tradeoffer/new/send').length;
 }
 
+/**
+ * The worker is done with the sales: the popup shows what came of one a moment before, and until then Steam's own page is told
+ * that the worker is at it.
+ */
+async function followEnds(popup: Page): Promise<void> {
+  await popup.evaluate(async () => {
+    await chrome.runtime.sendMessage({ kind: 'follow' });
+  });
+}
+
 test.describe('following and sending in a browser', () => {
   test('asks Steam nothing while there is no sale to follow', async ({
     context,
@@ -77,9 +87,10 @@ test.describe('following and sending in a browser', () => {
     steam,
   }) => {
     stub.salesToFollow = [];
+    await signInToSteam(context, steam);
     await pairFromSite(context);
     const popup = await openPopup(context, extensionId);
-    await expect(popup.getByTestId('sale-alert')).toBeVisible();
+    await expect(popup.getByTestId('sale-view')).toBeVisible();
     await expect
       .poll(() => stub.requests.some((request) => request.path.endsWith('/sales/to-follow')))
       .toBe(true);
@@ -110,25 +121,24 @@ test.describe('following and sending in a browser', () => {
     await signInToSteam(context, steam);
     await pairFromSite(context);
     let popup = await openPopup(context, extensionId);
-    await expect(popup.getByText('Steam: Player One')).toBeVisible();
-    await expect(popup.getByTestId('steam-account')).toHaveCount(0);
+    await expect(popup.getByText('Same Steam account as Floatline')).toBeVisible();
+    await expect(popup.getByTestId('trouble')).toHaveCount(0);
     await popup.close();
 
     // Another account signed in since: said when the popup opens.
     signInAs(steam, '76561202254765732');
     await signInToSteam(context, steam);
     popup = await openPopup(context, extensionId);
-    await expect(popup.getByText('Another Steam account')).toBeVisible();
-    await expect(popup.getByText('Steam: Player One')).toHaveCount(0);
-    await expect(popup.getByTestId('steam-account')).toContainText(
-      'Steam is signed in to another account in this browser. Sign in as Player One',
+    await expect(popup.getByText('Same Steam account as Floatline')).toHaveCount(0);
+    await expect(popup.getByTestId('trouble')).toContainText(
+      'Steam is signed in to another accountFloatline is linked to Player One',
     );
     // The browser's own cookie says whose Steam it is: Steam is asked nothing.
     expect(steam.requests).toEqual([]);
     expect(stub.observations).toEqual([]);
   });
 
-  test('an offer goes out by itself: exactly the sold copy with Steam’s Referer, reported, and the open alert gives way', async ({
+  test('an offer goes out by itself: exactly the sold copy with Steam’s Referer, reported, and the open sale’s steps tick off', async ({
     context,
     extensionId,
     stub,
@@ -137,8 +147,12 @@ test.describe('following and sending in a browser', () => {
     await signInToSteam(context, steam);
     await pairFromSite(context);
     const popup = await openPopup(context, extensionId);
-    await expect(sentRow(popup)).toContainText('confirm it in the Steam Mobile app');
-    await expect(popup.getByTestId('sale-alert')).toHaveCount(0);
+    const sale = popup.getByTestId('sale-view');
+    await expect(sale).toHaveAttribute('data-stage', 'confirm');
+    await expect(sale).toContainText('Buyer checked. No trade hold.');
+    await expect(sale).toContainText('Offer #7300000100 · tagged FL-7K2M9Q');
+    await popup.getByTestId('back').click();
+    await expect(sentRow(popup)).toContainText('Confirm in app');
     expect(sends(steam)).toBe(1);
     const post = steam.requests.find((request) => request.path === '/tradeoffer/new/send');
     const link = new URL(STUB_TRADE_URL);
@@ -184,11 +198,15 @@ test.describe('following and sending in a browser', () => {
     await pairFromSite(context);
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     const popup = await openPopup(context, extensionId);
-    await popup.getByTestId('alert-send').click();
+    await expect(popup.getByTestId('trouble')).toContainText('Your Steam session ended');
+    await followEnds(popup);
+    // The sale can still be opened, and Send pressed there.
+    await popup.getByTestId(`open-${STUB_ORDERS.toSend}`).click();
+    await popup.getByTestId('sale-send').click();
     await expect(popup.getByTestId('popup-notice')).toContainText(
       'Your Steam session ended. Nothing was sent.',
     );
-    await expect(popup.getByTestId('steam-account')).toContainText('Your Steam session ended.');
+    await expect(popup.getByTestId('trouble')).toContainText('Your Steam session ended');
     // Nobody need have pressed: the browser says it too.
     const told = () =>
       worker.evaluate(async () => Object.keys(await chrome.notifications.getAll()));
@@ -215,12 +233,13 @@ test.describe('following and sending in a browser', () => {
     await expect.poll(() => stub.reports.length).toBe(1);
     const again = await openPopup(context, extensionId);
     await expect(sentRow(again)).toBeVisible();
-    await expect(again.getByTestId('steam-account')).toHaveCount(0);
+    await expect(again.getByTestId('trouble')).toHaveCount(0);
     expect(sends(steam)).toBe(1);
   });
 
-  test('a sale the site hears of is sent in seconds, and what becomes of its offer is told in seconds', async ({
+  test('a sale the site hears of is sent in seconds, and what becomes of its offer is told in seconds, in an open popup too', async ({
     context,
+    extensionId,
     stub,
     steam,
   }) => {
@@ -247,9 +266,14 @@ test.describe('following and sending in a browser', () => {
     await expect.poll(told).toEqual([9]);
     const [offer] = steam.offers;
     if (offer === undefined) throw new Error('no offer was made');
+    const popup = await openPopup(context, extensionId);
+    await popup.getByTestId(`open-${STUB_ORDERS.toSend}`).click();
+    const sale = popup.getByTestId('sale-view');
+    await expect(sale).toHaveAttribute('data-stage', 'confirm');
     // On the seller's phone.
     offer.trade_offer_state = 2;
     await expect.poll(told, { timeout: 20_000 }).toEqual([2]);
+    await expect(sale).toHaveAttribute('data-stage', 'waiting');
   });
 
   test('the site’s message sends once; a second message sends nothing again', async ({
@@ -347,6 +371,7 @@ test.describe('following and sending in a browser', () => {
     await expect(row).toContainText('An offer for this sale may be out already.');
     await expect(row.getByRole('button', { name: 'Open offers' })).toBeVisible();
     await expect(popup.getByRole('button', { name: 'Open in Steam' })).toHaveCount(0);
+    await followEnds(popup);
 
     // The buyer's link, as the site shows it to the seller.
     const page = await context.newPage();
@@ -520,9 +545,7 @@ test.describe('following and sending in a browser', () => {
     const row = () => popup.locator(`[data-order="${STUB_ORDERS.toSend}"]`);
     const none = () => popup.getByTestId(`none-there-${STUB_ORDERS.toSend}`);
     await expect(row()).toContainText('may be out already');
-    await expect(popup.getByTestId('steam-account')).toContainText(
-      'Cannot read your Steam session.',
-    );
+    await expect(popup.getByTestId('trouble')).toContainText('Cannot read your Steam session');
     await expect(none()).toHaveCount(0);
     // Five minutes later, as far as the record says.
     await popup.evaluate(async () => {
@@ -569,7 +592,7 @@ test.describe('following and sending in a browser', () => {
     await page.click('#trade_confirmbtn');
     await expect(panel.getByText('This offer is being sent right now.')).toBeVisible();
     letGo();
-    await expect(sentRow(popup)).toBeVisible();
+    await expect(popup.getByTestId('sale-view')).toHaveAttribute('data-stage', 'confirm');
     await page.click('#trade_confirmbtn');
     await page.waitForTimeout(500);
     expect(scene.steamPosts).toEqual([]);
@@ -725,7 +748,7 @@ test.describe('following and sending in a browser', () => {
     await signInToSteam(context, steam);
     await pairFromSite(context);
     const popup = await openPopup(context, extensionId);
-    await expect(sentRow(popup)).toBeVisible();
+    await expect(popup.getByTestId('sale-view')).toHaveAttribute('data-stage', 'confirm');
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     const stored = await worker.evaluate(async () => {
       const local = await chrome.storage.local.get(null);

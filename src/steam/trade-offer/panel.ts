@@ -6,12 +6,14 @@
  * tells the worker what came of it; and reports the offer's number to Floatline through the worker.
  */
 import { ask } from '../../ask.ts';
-import type { ExtensionSaleToSend } from '../../contract.ts';
+import type { ExtensionSaleToSend, SellerSale, Wear } from '../../contract.ts';
 import type { ByHandEnd } from '../../messages.ts';
 import { accountIdOfSteamId, offerMessage } from '../../sale/checks.ts';
 import type { TradeOfferObservation } from '../../sale/checks.ts';
 import { MAY_BE_OUT } from '../../sale/send-answer.ts';
 import { tickCountdowns } from '../../ui/components.ts';
+import { formatFloat } from '../../ui/format.ts';
+import { createStage } from '../../ui/redraw.ts';
 import { addBundledFonts, createShadowHost } from '../shadow.ts';
 import { createClickGate, holdSteamButton, watchTrustedClicks } from '../trusted-clicks.ts';
 import { field, STEAM_NUMBER } from '../shape.ts';
@@ -25,15 +27,27 @@ const HOST_ID = 'floatline-trade-offer-panel';
 const STEAM_SEND_BUTTON_ID = 'trade_confirmbtn';
 const HIGHLIGHT_ID = 'floatline-sold-item-highlight';
 
-/** The gold ring and SOLD tag on the sold item in Steam's own offer area. */
-function highlightSoldItem(assetId: string): void {
+/** The wear's dot beside the float, in the tokens' own colors: Steam's page has none of our variables. */
+const WEAR_COLORS: Readonly<Record<Wear, string>> = {
+  FN: '#3fae78',
+  MW: '#8db04a',
+  FT: '#d2b13e',
+  WW: '#d77d37',
+  BS: '#d24a43',
+};
+
+/** The sold item's float, on it in Steam's own offer area: which one it is, where the seller has two alike. */
+function tagSoldItem(assetId: string, { float, wear }: SellerSale): void {
   document.getElementById(HIGHLIGHT_ID)?.remove();
   const style = document.createElement('style');
   style.id = HIGHLIGHT_ID;
-  const item = `#your_slots #item730_2_${CSS.escape(assetId)}`;
+  const dot =
+    wear === null
+      ? ''
+      : `radial-gradient(circle at 7.5px 50%, ${WEAR_COLORS[wear]} 2.5px, transparent 3px), `;
+  const words = float === null ? 'Sold' : formatFloat(float, 4);
   style.textContent = `
-${item} { border: 2px solid #ffcf6b !important; box-shadow: 0 0 0 4px rgb(255 207 107 / 0.18), 0 0 30px rgb(255 181 71 / 0.35); overflow: visible !important; }
-${item}::after { content: 'SOLD'; position: absolute; left: -2px; top: -11px; z-index: 5; display: flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; background: linear-gradient(135deg, #ff8a1f 0%, #ffcf6b 55%, #fff0c2 100%); font: 800 10px Satoshi, system-ui, sans-serif; color: #2a1606; }`;
+#your_slots #item730_2_${CSS.escape(assetId)}::after { content: '${words}'; position: absolute; left: 4px; bottom: 4px; z-index: 5; height: 17px; padding: 0 5px 0 ${wear === null ? '5' : '14'}px; box-sizing: border-box; border-radius: 5px; border: 1px solid rgb(255 207 107 / 0.25); background: ${dot}rgb(12 9 7 / 0.88); font: 600 10.5px/15px 'Geist Mono', ui-monospace, monospace; color: #f7efe6; }`;
   document.head.append(style);
 }
 
@@ -98,10 +112,11 @@ function run(sale: ExtensionSaleToSend): void {
   addBundledFonts(document);
   const { host, root } = createShadowHost(document, HOST_ID, css);
   placeHost(host);
-  highlightSoldItem(assetId);
+  tagSoldItem(assetId, sale.sale);
 
   const mount = document.createElement('div');
   root.append(mount);
+  const stage = createStage(mount);
   let phase: PanelPhase = { phase: 'waiting' };
   let attempt: Attempt = { state: 'none' };
   /** What the page last showed. */
@@ -116,7 +131,7 @@ function run(sale: ExtensionSaleToSend): void {
   }
 
   const draw = () => {
-    mount.replaceChildren(
+    stage.draw(() =>
       renderTradePanel(sale, phase, new Date(), (event) => {
         // Only the seller's own click sends, and it is what lets Steam's answer be reported.
         if (!event.isTrusted) return;
@@ -272,7 +287,7 @@ function run(sale: ExtensionSaleToSend): void {
   });
 
   setInterval(() => {
-    tickCountdowns(root, new Date());
+    if (!stage.isPressed()) tickCountdowns(root, new Date());
   }, 1000);
   draw();
 }

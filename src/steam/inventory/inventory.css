@@ -103,8 +103,7 @@
 }
 
 .side-wordmark {
-  font: var(--weight-semibold) var(--text-13) var(--font-display);
-  letter-spacing: 0.02em;
+  font: var(--weight-semibold) var(--text-15) var(--font-display);
 }
 
 .side-head-note {

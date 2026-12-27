@@ -262,6 +262,7 @@ export const extensionPopupResponseSchema = z.object({
   pending: moneySchema,
   paid: moneySchema,
   sales: z.array(sellerSaleSchema).max(100),
+  liveListings: z.number().int().nonnegative().nullable().default(null),
   steam: steamSightSchema.nullable().default(null),
 });
 export type ExtensionPopupResponse = z.infer<typeof extensionPopupResponseSchema>;

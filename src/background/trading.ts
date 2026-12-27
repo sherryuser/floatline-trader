@@ -47,6 +47,7 @@ import type {
   SendOutcome,
   SteamAccountState,
 } from '../messages.ts';
+import { CHANGED_KEYS } from '../messages.ts';
 import type { SteamSignIn } from './steam/answers.ts';
 import type { Sealed, SteamSecret } from './steam/sealed.ts';
 import {
@@ -125,9 +126,9 @@ export const TRADING_KEYS = {
   /** What was about to be sent, and what came of it, per sale. Not secret. */
   sendRecords: 'sendRecords',
   /** In session storage: whether Steam is signed in as the seller, as last found. */
-  steamAccount: 'steamAccount',
+  steamAccount: CHANGED_KEYS.steam,
   /** In session storage: what the last follow found per sale. */
-  followView: 'followView',
+  followView: CHANGED_KEYS.follow,
   /** In session storage: the place Steam's session was last read from, and whether it has ended. */
   sessionMemory: 'steamSessionMemory',
   /** In session storage: whether the last look at Steam left the sent offers for the seller to read. */
@@ -1039,6 +1040,13 @@ export function createTrading(deps: TradingDeps) {
       .map(({ orderId }) => orderId);
   }
 
+  /** The sales whose offer this browser made, after its own checks of the buyer and of the trade: by order id. */
+  async function sentHere(): Promise<string[]> {
+    return Object.values(await records())
+      .filter(({ outcome }) => outcome === 'sent')
+      .map(({ orderId }) => orderId);
+  }
+
   /** The sales the popup asks the seller about, by order id, when the last look could not read. */
   async function toAskSeller(): Promise<string[]> {
     if ((await storage.readSession(TRADING_KEYS.sellerMaySay)) !== true) return [];
@@ -1885,6 +1893,7 @@ export function createTrading(deps: TradingDeps) {
     accountNow,
     views,
     triedBefore,
+    sentHere,
     notByHand,
     startByHand,
     endByHand,

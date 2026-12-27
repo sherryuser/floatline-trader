@@ -52,6 +52,8 @@ interface Setup {
   readonly headerRule?: 'taken' | 'refused' | 'lost';
   /** How far this machine's clock runs ahead of Steam's. */
   readonly clockAheadMinutes?: number;
+  /** The tab that a page opened behind the seller's own is in; none, where the browser has no window for it. */
+  readonly behind?: number;
   /** The worker's waits end as the test's own clock passes them (`pass`), and not by the browser's. */
   readonly ownWaits?: boolean;
 }
@@ -98,14 +100,14 @@ function setup(options: Setup = {}) {
       tabs.push(url);
       return Promise.resolve(41);
     },
-    openTabBehind: () => Promise.resolve(null),
+    openTabBehind: () => Promise.resolve(options.behind ?? null),
     closeTabBehind: () => Promise.resolve(),
     notify: (id, title, message) => {
       notifications.push({ id, title, message });
       return Promise.resolve();
     },
-    setBadge: (text, title) => {
-      badges.push(`${text} ${title}`);
+    setBadge: (text, title, tone) => {
+      badges.push(text === '' ? '' : `${tone} ${text} ${title}`);
       return Promise.resolve();
     },
     browserName: () => 'Chrome on macOS',
@@ -1114,6 +1116,59 @@ describe('a session the extension cannot read', () => {
   });
 });
 
+describe('the toolbar’s badge', () => {
+  it('counts the offers to send and to confirm, in gold, and says nothing when there are none', async () => {
+    const { service, world, steam, badges } = await paired();
+    await service.poll();
+    // One to send, and one that Steam waits for the seller to confirm.
+    expect(badges.at(-1)).toBe('gold 2 2 offers to send or confirm');
+    // Confirmed on the phone: with the buyer now.
+    const sent = world.popup.sales.filter((sale) => sale.orderId === STUB_ORDERS.sent);
+    const offer = steam.offers.find((one) => one.tradeofferid === '7300000001');
+    if (offer === undefined) throw new Error('fixture');
+    offer.trade_offer_state = 2;
+    world.popup = { ...world.popup, sales: sent };
+    await service.follow();
+    await service.poll();
+    expect(badges.at(-1)).toBe('');
+  });
+
+  it('is a coral mark for whatever stands in the way of the sales, and says what', async () => {
+    const { service, world, steam, badges } = await paired();
+    signInAs(steam, OTHER_STEAM_ID);
+    await service.poll();
+    expect(badges.at(-1)).toBe('coral ! Another Steam account');
+    signInAs(steam, STUB_SELLER_STEAM_ID);
+    const readiness = { state: 'steps_left' as const, steps: ['steamGuard' as const] };
+    world.popup = { ...world.popup, seller: { ...world.popup.seller, readiness } };
+    await service.poll();
+    expect(badges.at(-1)).toBe('coral ! Steam Guard needed');
+    // With nothing for sale and nothing sold, nothing stands in the way of anything.
+    world.popup = { ...world.popup, sales: [], liveListings: 0 };
+    await service.poll();
+    expect(badges.at(-1)).toBe('');
+  });
+
+  it('waits with it while Steam’s own page is open to renew the session, which the popup says', async () => {
+    const steam = createFakeSteam(NOW);
+    const { service, world, badges, advance } = await paired({ steam, behind: 77 });
+    without(world, 'send', 'cancel_offer');
+    const since = NOW.toISOString();
+    world.popup = { ...world.popup, steam: { state: 'ended', since, hidden: false } };
+    steam.signedIn = null;
+    await service.follow();
+    await service.poll();
+    expect(badges.at(-1)).toBe('gold 2 2 offers to send or confirm');
+    const during = await service.handle({ kind: 'popup' }, page);
+    expect(during.paired && [during.steam, during.renewing]).toEqual(['signed_out', true]);
+    advance(1);
+    await service.poll();
+    expect(badges.at(-1)).toBe('coral ! Open Steam');
+    const after = await service.handle({ kind: 'popup' }, page);
+    expect(after.paired && after.renewing).toBe(false);
+  });
+});
+
 describe('an ended Steam session', () => {
   const SIGN_IN = 'https://login.steampowered.example';
 
@@ -1125,7 +1180,7 @@ describe('an ended Steam session', () => {
     await service.follow();
     const state = await service.handle({ kind: 'popup' }, page);
     expect(state.paired && state.steam).toBe('ended');
-    expect(badges.at(-1)).toBe('! Open Steam');
+    expect(badges.at(-1)).toBe('coral ! Open Steam');
     expect(world.observations).toEqual([]);
 
     await service.handle({ kind: 'open_steam' }, page);

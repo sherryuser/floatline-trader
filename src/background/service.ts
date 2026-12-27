@@ -9,10 +9,14 @@ import {
   extensionSaleToSendSchema,
   extensionTokenSchema,
   reportOfferBodySchema,
+  sellerReadinessSchema,
+  steamSightSchema,
 } from '../contract.ts';
 import type { ExtensionPopupResponse, ExtensionSaleToSend, SellerSale } from '../contract.ts';
-import { DEFAULT_SETTINGS, settingsSchema } from '../messages.ts';
+import { CHANGED_KEYS, DEFAULT_SETTINGS, settingsSchema } from '../messages.ts';
+import { hasOfferToMake } from '../sale/stage.ts';
 import { NOT_A_TRADE_LINK, steamTradeLink } from '../sale/trade-link.ts';
+import { isSignIn, troubleOf, troubleTitle } from '../sale/trouble.ts';
 import type {
   PairFailure,
   Problem,
@@ -27,6 +31,9 @@ import type { SteamAccess, SteamWatch } from './trading.ts';
 import { readSignInCookies } from './steam/answers.ts';
 import { createSteamSight } from './steam/sight.ts';
 import { createSteamRequests } from './steam/web.ts';
+
+/** Gold: something to do. Coral: something stands in the way of the seller's sales. */
+export type BadgeTone = 'gold' | 'coral';
 
 export interface Platform {
   /**
@@ -47,8 +54,8 @@ export interface Platform {
   /** Closes such a tab, unless the seller has gone to it. */
   closeTabBehind(tabId: number): Promise<void>;
   notify(id: string, title: string, message: string): Promise<void>;
-  /** The toolbar button's badge (four characters at most) and what pointing at it says. */
-  setBadge(text: string, title: string): Promise<void>;
+  /** The toolbar button's badge (four characters at most), what pointing at it says, and its color. */
+  setBadge(text: string, title: string, tone: BadgeTone): Promise<void>;
   /** "Chrome on macOS": how Account › Trading setup will name this extension. */
   browserName(): string;
 }
@@ -69,7 +76,7 @@ const KEYS = {
    * Not the token: when the connection last changed, so that the extension's open pages redraw.
    * Nothing secret is kept in `chrome.storage`.
    */
-  connection: 'connectionChangedAt',
+  connection: CHANGED_KEYS.connection,
   settings: 'settings',
   known: 'knownSaleStates',
   seen: 'seenAlerts',
@@ -77,8 +84,8 @@ const KEYS = {
   tabSales: 'tabSales',
   toSend: 'salesToSend',
   disconnectUnconfirmed: 'disconnectUnconfirmed',
-  /** In session storage: how many sales wait for an offer, for the badge. */
-  toSendCount: 'toSendCount',
+  /** In session storage: what the badge is made of, as Floatline last said it (`badgeSchema`). */
+  badge: 'badge',
   /** In session storage: the sales with something to do at the last poll, which the worker has followed for. */
   followedFor: 'followedFor',
 } as const;
@@ -102,7 +109,7 @@ export const LOOK_GAP_MS = 3_000;
 /** Between two looks at Steam that a changed cookie asks for: shorter than a worker idles. */
 export const COOKIE_LOOK_GAP_MS = 20_000;
 
-/** What opening Steam's own page mends; the badge says so before anything else. */
+/** What opening Steam's own page mends. */
 const NEEDS_STEAM: ReadonlySet<SteamAccountState> = new Set(['ended', 'signed_out']);
 
 /** What a Steam page's script may ask. Everything else is for the extension's own pages. */
@@ -153,6 +160,17 @@ export interface ServiceOptions {
 
 const knownSchema = z.record(z.string(), z.string());
 const seenSchema = z.array(z.string());
+const badgeSchema = z
+  .object({
+    steamId: z.string(),
+    readiness: sellerReadinessSchema,
+    steam: steamSightSchema.nullable(),
+    /** Whether they have anything for sale or an open sale: nothing stands in the way of nothing. */
+    sells: z.boolean(),
+    /** Their offers to send or to confirm. */
+    offers: z.number(),
+  })
+  .nullable();
 const tabSalesSchema = z.record(z.string(), z.string());
 const pendingSchema = z.array(
   z.discriminatedUnion('kind', [
@@ -322,7 +340,7 @@ export function createService(
     if (failure.kind === 'refused' && failure.code === 'extension_unauthenticated') {
       await platform.removeToken();
       await connectionChanged();
-      await platform.setBadge('', 'Floatline');
+      await forgetBadge();
     }
     return problemOf(failure);
   }
@@ -388,14 +406,42 @@ export function createService(
     return { ok: true, popup: answer.value };
   }
 
-  /** The sales waiting for an offer, unless Steam itself waits for the seller. */
+  /** The offers to send or confirm, unless something stands in the way of them all. */
   async function showBadge(): Promise<void> {
-    if (NEEDS_STEAM.has(await trading.account())) {
-      await platform.setBadge('!', 'Open Steam');
+    const known = await read(KEYS.badge, badgeSchema, null, true);
+    if (known === null) return;
+    const trouble = known.sells ? troubleOf(await trading.accountNow(known.steamId), known) : null;
+    // Steam's own page is open behind the seller's to mend it.
+    const mending = trouble !== null && isSignIn(trouble) && (await sight.renewing());
+    if (trouble !== null && !mending) {
+      await platform.setBadge('!', troubleTitle(trouble), 'coral');
       return;
     }
-    const count = await read(KEYS.toSendCount, z.number(), 0, true);
-    await platform.setBadge(count === 0 ? '' : String(count), 'Floatline');
+    const { offers } = known;
+    const title = `${String(offers)} ${offers === 1 ? 'offer' : 'offers'} to send or confirm`;
+    if (offers === 0) await clearBadge();
+    else await platform.setBadge(String(offers), title, 'gold');
+  }
+
+  function clearBadge(): Promise<void> {
+    return platform.setBadge('', 'Floatline', 'gold');
+  }
+
+  /** The connection is over, and with it what was known of the seller. */
+  async function forgetBadge(): Promise<void> {
+    await platform.writeSession(KEYS.badge, null);
+    await clearBadge();
+  }
+
+  /** What Floatline said of the seller, kept for the badge: a follow shows it anew and asks Floatline nothing. */
+  async function noteForBadge(popup: ExtensionPopupResponse): Promise<void> {
+    const views = await trading.views();
+    const { seller, steam: said, sales, liveListings } = popup;
+    await platform.writeSession(KEYS.badge, {
+      ...{ steamId: seller.steamId, readiness: seller.readiness, steam: said },
+      sells: sales.length > 0 || (liveListings ?? 0) > 0,
+      offers: sales.filter((sale) => hasOfferToMake(sale, views[sale.orderId])).length,
+    } satisfies z.infer<typeof badgeSchema>);
   }
 
   async function withBadge<T>(work: Promise<T>): Promise<T> {
@@ -453,8 +499,7 @@ export function createService(
 
   /** Badge, notifications and the record of what was seen, from the popup's answer. */
   async function takeNotice(popup: ExtensionPopupResponse): Promise<void> {
-    const toSend = popup.sales.filter((sale) => sale.state.state === 'to_send');
-    await platform.writeSession(KEYS.toSendCount, toSend.length);
+    await noteForBadge(popup);
     await showBadge();
     const known = await read(KEYS.known, knownSchema, {});
     const firstLook = Object.keys(known).length === 0;
@@ -641,6 +686,9 @@ export function createService(
                 follow: await trading.views(),
                 askSeller: [],
                 tried: [],
+                sentHere: [],
+                renewing: await sight.renewing(),
+                browser: platform.browserName(),
               }
             : {
                 paired: false,
@@ -669,6 +717,9 @@ export function createService(
           follow: await trading.views(),
           askSeller,
           tried,
+          sentHere: await trading.sentHere(),
+          renewing: await sight.renewing(),
+          browser: platform.browserName(),
         };
       }
       case 'pair': {
@@ -702,7 +753,7 @@ export function createService(
         await platform.writeLocal(KEYS.known, {});
         await platform.writeLocal(KEYS.disconnectUnconfirmed, !confirmed);
         await connectionChanged();
-        await platform.setBadge('', 'Floatline');
+        await forgetBadge();
         return { confirmed };
       }
       case 'settings': {
@@ -868,7 +919,9 @@ export function createService(
     const pairing = await token();
     if (pairing === null) return null;
     const { seller, steam: said } = data.popup;
-    await sight.look({ pairing, sellerSteamId: seller.steamId, sight: said });
+    const since = await sight.look({ pairing, sellerSteamId: seller.steamId, sight: said });
+    if (since !== null) await noteForBadge({ ...data.popup, steam: since });
+    await showBadge();
     return data.popup.sales;
   }
 

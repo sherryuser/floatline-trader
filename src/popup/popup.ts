@@ -1,10 +1,12 @@
 /** The toolbar popup: asks the background worker for its state and draws it. */
 import { ask } from '../ask.ts';
 import { readTypedCode } from '../sale/pairing-code.ts';
-import type { SellerSale } from '../contract.ts';
+import { CHANGED_KEYS } from '../messages.ts';
 import type { CancelOutcome, PopupState, Request, SendOutcome } from '../messages.ts';
+import { troubleOf } from '../sale/trouble.ts';
 import { SITE_PATHS, siteUrl } from '../site-paths.ts';
 import { tickCountdowns } from '../ui/components.ts';
+import { createStage } from '../ui/redraw.ts';
 import { renderPopup, STEAM_SENT_OFFERS_URL } from './view.ts';
 import type { Notice, PopupActions, ReplaceQuestion, View } from './view.ts';
 
@@ -16,8 +18,14 @@ export type PopupAddition = (redraw: () => void) => {
   readonly element: (state: PopupState | null) => HTMLElement | null;
 };
 
+/** What the worker finds while the popup is open, kept in the session's storage. */
+const FOUND = [CHANGED_KEYS.follow, CHANGED_KEYS.steam, CHANGED_KEYS.renewal];
+
 const mount = document.getElementById('popup');
+const stage = mount === null ? null : createStage(mount);
 let state: PopupState | null = null;
+/** When the worker answered with it. */
+let checkedAt = new Date();
 let view: View = 'overview';
 let pairProblem: string | null = null;
 /** A typed code waiting for the seller's word before it replaces the current connection. */
@@ -27,50 +35,59 @@ let prompt: ReplaceQuestion | null = null;
 let notice: Notice | null = null;
 /** Sales whose Send or Cancel is under way. */
 const busy = new Set<string>();
-/** The sale the alert shows, kept while the popup stays open. */
-let alertSale: SellerSale | null = null;
-/** The welcome page shows the popup as a picture: it must not use up the sale alert. */
-const preview = new URLSearchParams(location.search).has('preview');
-
+/** The sale that had just sold as the popup opened. */
+let news: string | null = null;
+/** Whether it is shown by itself, which it is only while nothing goes wrong with it; not once the seller has gone anywhere. */
+let byItself = false;
 let development: ReturnType<PopupAddition> | null = null;
 
 function draw(): void {
-  if (mount === null || state === null) return;
-  const shown: PopupState =
-    state.paired && view === 'alert' ? { ...state, alert: alertSale } : state;
-  mount.replaceChildren(
-    renderPopup(shown, view, actions, new Date(), {
-      pairProblem,
-      notice,
-      prompt,
-      busy,
-      development: development?.element(state) ?? null,
+  if (state === null) return;
+  const now = state;
+  stage?.draw(() =>
+    renderPopup(now, view, actions, new Date(), {
+      ...{ pairProblem, notice, prompt, busy, checkedAt },
+      development: development?.element(now) ?? null,
     }),
   );
 }
 
-/** Whether the sale the alert shows still waits for its offer, with nothing tried yet. */
-function isNews(next: PopupState, sale: SellerSale | null): boolean {
-  if (!next.paired || next.popup === null || sale === null) return false;
-  const { orderId } = sale;
-  const now = next.popup.sales.find((one) => one.orderId === orderId);
+/** Whether the extension goes on with this sale by itself: nothing stands in its way, nor in that of them all. */
+function goesOn(next: PopupState, orderId: string): boolean {
+  if (!next.paired || next.popup === null) return false;
+  const { seller, steam, sales } = next.popup;
   return (
-    now?.state.state === 'to_send' &&
+    troubleOf(next.steam, { readiness: seller.readiness, steam }) === null &&
+    sales.some((sale) => sale.orderId === orderId) &&
     (next.follow[orderId]?.problem ?? null) === null &&
     !next.tried.includes(orderId)
   );
 }
 
+/** Asked for more than once at a time, the last answer asked for is the one shown. */
+let asked = 0;
+let shown = 0;
+
 async function load(): Promise<void> {
+  asked += 1;
+  const mine = asked;
   const next = await ask({ kind: 'popup' });
+  if (mine < shown) return;
+  shown = mine;
   state = next;
-  // The worker sent the offer while the alert was open, or could not: the overview says which.
-  if (view === 'alert' && !isNews(next, alertSale)) view = 'overview';
-  if (!preview && next.paired && next.alert !== null && alertSale === null && view === 'overview') {
-    alertSale = next.alert;
-    view = 'alert';
-    // The alert shows once: the next opening is the overview.
-    await ask({ kind: 'alert_seen', orderId: next.alert.orderId });
+  checkedAt = new Date();
+  // The worker could not send the offer while its sale was open: the overview says why, and what to do.
+  if (byItself && news !== null && !goesOn(next, news)) {
+    byItself = false;
+    view = 'overview';
+  }
+  const sold = next.paired ? (next.alert?.orderId ?? null) : null;
+  if (sold !== null && news === null && view === 'overview' && goesOn(next, sold)) {
+    news = sold;
+    byItself = true;
+    view = { sale: sold };
+    // Shown by itself once: the next opening is the overview.
+    await ask({ kind: 'alert_seen', orderId: sold });
   }
   draw();
 }
@@ -160,17 +177,22 @@ function openOnSteam(
   });
 }
 
+function openOnSite(path: (typeof SITE_PATHS)[keyof typeof SITE_PATHS]): void {
+  if (state !== null) void chrome.tabs.create({ url: siteUrl(state.siteOrigin, path) });
+}
+
 const actions: PopupActions = {
   sendSale: (orderId) => {
     // One press, one send: the button stays off until the worker answers.
     if (busy.has(orderId)) return;
     busy.add(orderId);
     notice = null;
-    view = 'overview';
     draw();
     void ask({ kind: 'send_offer', orderId }).then(async (outcome) => {
       busy.delete(orderId);
       notice = sentNotice(orderId, outcome);
+      // Sent, its steps tick off here; not sent, the overview says what stands in the way.
+      if (outcome.state === 'not_sent' && outcome.reason !== 'busy') view = 'overview';
       await load();
     });
   },
@@ -192,15 +214,25 @@ const actions: PopupActions = {
     });
   },
   openSite: () => {
-    if (state !== null)
-      void chrome.tabs.create({ url: siteUrl(state.siteOrigin, SITE_PATHS.home) });
+    openOnSite(SITE_PATHS.home);
+  },
+  openHistory: () => {
+    openOnSite(SITE_PATHS.transactions);
+  },
+  openTradingSetup: () => {
+    openOnSite(SITE_PATHS.accountPairing);
   },
   openSentOffers: () => {
     void chrome.tabs.create({ url: STEAM_SENT_OFFERS_URL });
   },
   showView: (next) => {
     view = next;
+    byItself = false;
+    notice = null;
     draw();
+  },
+  refresh: () => {
+    void load();
   },
   pair: (typed) => {
     const typedCode = readTypedCode(typed);
@@ -242,17 +274,18 @@ export function startPopup(add: PopupAddition | null): void {
   development = add?.(draw) ?? null;
 
   setInterval(() => {
-    if (mount !== null) tickCountdowns(mount, new Date());
+    if (mount !== null && stage?.isPressed() === false) tickCountdowns(mount, new Date());
   }, 1000);
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    // Paired from the site while the popup is open.
-    if (area === 'local' && 'connectionChangedAt' in changes) void load();
+    // Linked from the site while the popup is open; or the worker sent an offer, saw a step on Steam, or lost Steam.
+    const keys = area === 'local' ? [CHANGED_KEYS.connection] : area === 'session' ? FOUND : [];
+    if (keys.some((key) => key in changes)) void load();
   });
 
   void load().then(async () => {
-    // What Steam shows now, drawn once the follow is done; the preview asks Steam nothing.
-    if (preview || state?.paired !== true) return;
+    // What Steam shows now, drawn once the follow is done.
+    if (state?.paired !== true) return;
     await ask({ kind: 'follow' });
     await load();
   });

@@ -8,7 +8,8 @@ The first version.
   you agree to by connecting stands beside the code.
 - Sends a sale's trade offer from your browser: the sold item alone, to the buyer, asking for nothing.
 - Sends one offer at a time, and holds back while an earlier one for the same sale may still be out.
-- Follows each sale's offer and trade on Steam, and tells Floatline and you.
+- Follows each sale's offer and trade on Steam, and tells Floatline and you: step by step in the popup, and on the
+  toolbar's badge.
 - For a sale that is over, cancels any open offer that gives the sold item to that buyer, one made by hand included. One
   that asks for something in return may be left to you. So far tried against a stand-in for Steam only.
 - Checks an offer you send by hand on Steam's own page, before it goes.

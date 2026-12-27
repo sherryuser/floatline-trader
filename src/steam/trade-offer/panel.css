@@ -14,109 +14,124 @@
 }
 
 .panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  overflow: hidden;
   border-radius: var(--radius-xl);
-  border: 1px solid transparent;
-  background:
-    var(--ext-steam-panel-fill) padding-box,
-    var(--ext-paisley-tile) padding-box,
-    var(--ext-steam-panel-edge) border-box;
-  box-shadow: var(--ext-steam-panel-shadow);
+  border: 1px solid var(--ext-gold-edge-45);
+  background: var(--ext-panel-fill);
+  box-shadow: var(--ext-panel-shadow);
   color: var(--fl-cream);
   font-family: var(--font-body);
+}
+
+.panel-main {
+  min-width: 0;
 }
 
 .panel-top {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 18px;
-}
-
-.panel-title-block {
-  flex: 1;
-  min-width: 0;
-}
-
-.panel-title-line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--ext-edge-14);
+  background: var(--ext-panel-glass), var(--ext-paisley-tile), var(--ext-panel-top-fill);
 }
 
 .panel-title {
-  font: var(--weight-bold) var(--text-15) var(--font-body);
+  font: var(--weight-semibold) 17px var(--font-display);
 }
 
-.panel-sub {
-  margin-top: 3px;
-  font: var(--weight-medium) var(--text-12-5) var(--font-body);
-  color: var(--fl-sand);
-}
-
-.panel-time {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
-
-.panel-countdown {
-  font: var(--weight-semibold) var(--text-16) var(--font-mono);
-  color: var(--fl-gold-300);
-}
-
-.panel-checks-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: 0 18px 14px;
-}
-
-.checks {
-  flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 30px;
-  padding: 0 11px;
-  border-radius: var(--radius-9);
-  background: var(--ext-mint-wash-8);
-  border: 1px solid var(--ext-mint-edge-30);
-  font: var(--weight-semibold) var(--text-12) var(--font-body);
-  color: var(--fl-sand-light);
-}
-
-.check[data-state='fail'] {
-  background: var(--ext-coral-wash-8);
-  border-color: var(--ext-coral-edge-30);
-}
-
-.check-detail {
-  font: var(--weight-medium) var(--text-11-5) var(--font-mono);
-  color: var(--fl-sand-mid);
-}
-
-.panel-send {
+.panel-top > .ext-chip {
   margin-left: auto;
 }
 
-.ext-button.send {
-  height: 34px;
+.panel-words {
+  margin: 0;
+  padding: 14px 18px 16px;
+  font: var(--weight-semibold) var(--text-13-5) / 1.45 var(--font-body);
+}
+
+.checks {
+  margin: 0;
+  padding: 14px 18px 16px;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 18px;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font: var(--weight-semibold) var(--text-13-5) / 1.35 var(--font-body);
+  overflow-wrap: anywhere;
+}
+
+.check > .ext-icon {
+  margin-top: 1px;
+}
+
+.check[data-state='fail'] {
+  color: var(--fl-negative);
+}
+
+.panel-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border-left: 1px solid var(--ext-edge-16);
+  background: var(--ext-well-fill);
+}
+
+.panel-side:empty {
+  display: none;
+}
+
+.panel-main:has(+ .panel-side:empty) {
+  grid-column: 1 / -1;
+}
+
+.panel-eyebrow {
+  font: var(--weight-bold) var(--text-10-5) var(--font-body);
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--ext-label);
+}
+
+.panel-countdown {
+  font: var(--weight-semibold) var(--text-30) / 1 var(--font-mono);
+  color: var(--fl-gold-300);
+}
+
+.panel-hint {
+  margin-top: auto;
+  font: var(--weight-medium) var(--text-12-5) / 1.45 var(--font-body);
+  color: var(--fl-sand-light);
+}
+
+.panel-hint b {
+  color: var(--fl-cream);
+}
+
+.panel-side > .ext-button {
+  height: 40px;
 }
 
 .note {
-  margin: 0 18px 14px;
+  margin: 0 18px 16px;
   padding: 10px 12px;
   border-radius: var(--radius-11);
   font: var(--weight-medium) var(--text-12-5) / 1.45 var(--font-body);
   color: var(--fl-sand-light);
   background: var(--ext-gold-wash-6);
   border: 1px solid var(--ext-gold-edge-45);
+}
+
+.panel-top + .note {
+  margin-top: 14px;
 }
 
 .note[data-tone='coral'] {
@@ -130,16 +145,29 @@
 }
 
 /* The smaller box on Steam's sent offers page. */
-.panel.compact .panel-top {
+.panel.compact {
+  display: flex;
   align-items: flex-start;
+  gap: 10px;
   padding: 12px 14px;
 }
 
-.panel.compact .panel-sub {
-  line-height: 1.45;
+.panel-sub {
+  margin-top: 3px;
+  font: var(--weight-medium) var(--text-12-5) / 1.45 var(--font-body);
+  color: var(--fl-sand-light);
+}
+
+.panel.compact .panel-title {
+  font: var(--weight-bold) var(--text-14) var(--font-body);
 }
 
 .compact-actions {
   margin-top: 10px;
   display: flex;
+}
+
+.compact-actions > .ext-button {
+  height: 36px;
+  border-radius: var(--radius-11);
 }

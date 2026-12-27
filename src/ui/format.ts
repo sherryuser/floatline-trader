@@ -47,29 +47,44 @@ export function formatRate(basisPoints: number): string {
   return `${Math.floor(basisPoints / 100)}.${hundredths}`.replace(/\.?0+$/, '') + '%';
 }
 
-/** "11:42:08" left until `until`, or "00:00:00" once it has passed. */
+/** "11:42:08" left until `until`, "3:12:40" under ten hours, or "0:00:00" once it has passed. */
 export function formatCountdown(until: Date, now: Date): string {
   const seconds = Math.max(0, Math.floor((until.getTime() - now.getTime()) / 1000));
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const rest = seconds % 60;
-  return [hours, minutes, rest].map((part) => String(part).padStart(2, '0')).join(':');
+  const [minutes, rest] = [Math.floor((seconds % 3600) / 60), seconds % 60];
+  const parts = [minutes, rest].map((part) => String(part).padStart(2, '0'));
+  return [Math.floor(seconds / 3600), ...parts].join(':');
+}
+
+/** The same without its seconds, for a row: "11:42", or "0:00". */
+export function formatHoursLeft(until: Date, now: Date): string {
+  return formatCountdown(until, now).replace(/:\d\d$/, '');
+}
+
+/** "8 s", "2 min", "3 h", "4 days"; no less than a second. */
+export function formatSpan(from: Date, to: Date): string {
+  const seconds = Math.max(1, Math.floor((to.getTime() - from.getTime()) / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
 /** "just now", "2 min ago", "3 h ago", "4 days ago". */
 export function formatAgo(then: Date, now: Date): string {
-  const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+  return now.getTime() - then.getTime() < 60_000 ? 'just now' : `${formatSpan(then, now)} ago`;
+}
+
+/** "27 Nov" in the seller's own time zone. */
+export function formatDay(at: Date): string {
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(at);
 }
 
 /** "27 Nov, 14:05" in the seller's own time zone. */
 export function formatDateTime(at: Date): string {
-  const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(at);
+  const date = formatDay(at);
   const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at);
   return `${date}, ${time}`;
 }

@@ -46,15 +46,15 @@ export function noticesOf(metafile: Metafile, root: string): string {
       'Solar icon set',
       [
         'By 480 Design (https://icon-sets.iconify.design/solar/), under the Creative Commons Attribution 4.0',
-        'International license (https://creativecommons.org/licenses/by/4.0/). The interface icons are taken from it,',
-        'and their files were changed: some attributes were taken out.',
+        'International license (https://creativecommons.org/licenses/by/4.0/). The interface icons are taken from it, but',
+        'for the one for selling, which is Floatline’s own. Their files were changed: some attributes were taken out.',
       ].join('\n'),
     ] as const,
     [
       'Paisley',
       [
-        'The paisley in the mark and in the pattern is by Aliraeisdanaei, from Wikimedia Commons, given to the public',
-        'domain (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/).',
+        'The paisley in the pattern is by Aliraeisdanaei, from Wikimedia Commons, given to the public domain (CC0 1.0,',
+        'https://creativecommons.org/publicdomain/zero/1.0/).',
       ].join('\n'),
     ] as const,
     ['cyrb53', 'A hash by bryc (https://github.com/bryc/code), in the public domain.'] as const,

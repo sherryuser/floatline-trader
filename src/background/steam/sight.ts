@@ -22,11 +22,12 @@
 import { z } from 'zod';
 import type { ApiFailure, FloatlineApi } from '../../api/client.ts';
 import type { SteamSight } from '../../contract.ts';
+import { CHANGED_KEYS } from '../../messages.ts';
 import type { SteamSignIn } from './answers.ts';
 import { markOf } from './sealed.ts';
 
 /** What is known while the browser runs, and what outlives its restarts. Marks only: never a token. */
-export const SIGHT_KEY = 'steamSight';
+export const SIGHT_KEY = CHANGED_KEYS.renewal;
 export const SIGHT_KEPT_KEY = 'steamSightKept';
 /** Longer than Steam takes to renew on its way through its pages; the next minute's poll closes it. */
 export const RENEWAL_TAKES_MS = 30_000;
@@ -182,45 +183,49 @@ export function createSteamSight(deps: SteamSightDeps) {
     if ((await kept()).ahead !== good) await openOnce(deps.aheadPage, { ahead: good });
   }
 
-  async function lookOnce({ pairing, sellerSteamId, sight }: Asked): Promise<void> {
+  async function lookOnce({ pairing, sellerSteamId, sight }: Asked): Promise<SteamSight | null> {
     const { sent, looked } = await memory();
     const { account, token } = await deps.cookies();
     const mark = token === null ? NO_TOKEN : markOf(token.secret);
     if (mark !== looked) await remember({ looked: mark });
-    if (sight === null || sight.state === 'not_needed') return;
+    if (sight === null || sight.state === 'not_needed') return null;
 
     if (account.state === 'signed_in' && account.steamId !== sellerSteamId) {
-      if (sight.state === 'other_account') return;
+      if (sight.state === 'other_account') return null;
       const told = await deps.api.steamSignIn(pairing, { account: 'somebody_else' });
-      if (!told.ok) await deps.noteFailure(told.failure);
-      return;
+      if (told.ok) return told.value.steam;
+      await deps.noteFailure(told.failure);
+      return null;
     }
     if (token === null) {
       // Closing the browser drops the cookie, and signing out does: Steam's page says which it was. Not while
       // Floatline has a good one; and once for each time it was without, which tells one from the others.
-      if (sight.state === 'read') return;
-      return renew(`${NO_TOKEN} since ${sight.since}`);
+      if (sight.state !== 'read') await renew(`${NO_TOKEN} since ${sight.since}`);
+      return null;
     }
     const isSellers =
       token.steamId === sellerSteamId &&
       token.audience.length === 1 &&
       token.audience[0] === COMMUNITY;
-    if (!isSellers) return;
+    if (!isSellers) return null;
 
     const now = deps.now().getTime();
     const left = token.expiresAt === null ? Infinity : token.expiresAt * 1000 - now;
     const over = left <= 0;
     if (mark === sent && sight.state === 'read') {
       if (left <= RENEW_AHEAD_MS) await renewAhead(mark);
-      return;
+      return null;
     }
-    if (over || (mark === sent && sight.state === 'ended')) return renew(mark);
+    if (over || (mark === sent && sight.state === 'ended')) {
+      await renew(mark);
+      return null;
+    }
     const { notTaken } = await kept();
     const waitedSince = sight.state === 'waiting' ? sight.since : null;
     // Floatline waits for one anew, as when Steam lets it in again: then at once.
     const anew = waitedSince !== null && waitedSince !== notTaken?.waitedSince;
     const before = notTaken?.mark === mark && !anew ? notTaken : null;
-    if (before !== null && now < before.again) return;
+    if (before !== null && now < before.again) return null;
 
     const taken = await deps.api.steamSignIn(pairing, {
       account: 'seller',
@@ -230,23 +235,27 @@ export function createSteamSight(deps: SteamSightDeps) {
       await remember({ sent: mark });
       if (notTaken !== null) await keep({ notTaken: null });
       await closePage();
-      return;
+      return taken.value.steam;
     }
     const { failure } = taken;
     if (failure.kind === 'refused' && isNotTaken(failure.code)) {
       const times = (before?.times ?? 0) + 1;
       const again = now + waitAfter(times, failure.code, deps.chance());
       await keep({ notTaken: { mark, times, again, waitedSince } });
-      return;
+      return null;
     }
     // Anything else says nothing of Steam: the next look sends it again.
     await deps.noteFailure(failure);
+    return null;
   }
 
-  let looking: Promise<void> | null = null;
+  let looking: Promise<SteamSight | null> | null = null;
 
-  /** One look at a time: one asked for meanwhile is the one under way. */
-  function look(asked: Asked): Promise<void> {
+  /**
+   * One look at a time: one asked for meanwhile is the one under way. It answers with what Floatline said of the seller
+   * once it had told it something, and else with null.
+   */
+  function look(asked: Asked): Promise<SteamSight | null> {
     looking ??= lookOnce(asked).finally(() => {
       looking = null;
     });
@@ -261,5 +270,11 @@ export function createSteamSight(deps: SteamSightDeps) {
     return token !== null && markOf(token.secret) !== looked;
   }
 
-  return { look, hasAnother, tidy, forget };
+  /** Whether a page of Steam's is open to renew the sign-in, and still has time to. */
+  async function renewing(): Promise<boolean> {
+    const { tab } = await memory();
+    return tab !== null && deps.now().getTime() - tab.openedAt < RENEWAL_TAKES_MS;
+  }
+
+  return { look, hasAnother, renewing, tidy, forget };
 }

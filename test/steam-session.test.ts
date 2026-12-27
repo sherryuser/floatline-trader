@@ -186,7 +186,7 @@ describe('the places Steam’s session is read from', () => {
     expect(await sessions.look()).toEqual({ state: 'ended' });
     steam.requests.length = 0;
     expect(await sessions.look()).toEqual({ state: 'ended' });
-    expect(new Set(asked(steam))).toEqual(new Set(['/']));
+    expect(asked(steam)).toEqual(['/']);
     expect(await sessions.renewed()).toBe(false);
     // Steam renewed it: found at once, and once Steam takes it nothing of the end is remembered.
     steam.tokenAt.add('cookie');
@@ -212,6 +212,22 @@ describe('the places Steam’s session is read from', () => {
       state: 'signed_in',
       source: 'trade_history_page',
     });
+  });
+
+  it('a home page that redirects with a good session costs a look and no more: the cookies are enough', async () => {
+    const steam = world('trade_history');
+    steam.myPagesRedirect = true;
+    steam.redirects.set('/', 'https://login.steampowered.example/');
+    const sessions = sessionsOf(steam);
+    // Only Steam's home page tells a page that goes on within Steam from one sent to its sign-in.
+    expect(await sessions.look()).toEqual({ state: 'ended' });
+    steam.requests.length = 0;
+    expect(await sessions.look()).toEqual({ state: 'ended' });
+    expect(asked(steam)).toEqual(['/']);
+    steam.tokenAt.add('cookie');
+    steam.requests.length = 0;
+    expect(await sessions.look()).toMatchObject({ state: 'signed_in', source: 'cookie' });
+    expect(asked(steam)).toEqual([]);
   });
 
   it('where Steam renews the cookie on the way, takes the new token at once', async () => {

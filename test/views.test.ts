@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createStubWorld, STUB_ASSETS } from '../src/api/stub.ts';
-import type { ExtensionInventoryCopy } from '../src/contract.ts';
+import type { ExtensionInventoryCopy, SaleFollowed, SellerSale } from '../src/contract.ts';
 import { DEVELOPMENT_EXTENSION_ID } from '../src/manifest.ts';
-import type { PopupState } from '../src/messages.ts';
+import type { FollowView, PopupState } from '../src/messages.ts';
 import { DEFAULT_SETTINGS } from '../src/messages.ts';
 import { renderPopup } from '../src/popup/view.ts';
-import type { PopupActions } from '../src/popup/view.ts';
+import type { PopupActions, View } from '../src/popup/view.ts';
 import { renderWelcome } from '../src/welcome/view.ts';
 import type { WelcomeActions } from '../src/welcome/view.ts';
 import {
@@ -26,6 +26,9 @@ const noActions: PopupActions = {
   cancelSale: () => undefined,
   openSteam: () => undefined,
   openSite: () => undefined,
+  openHistory: () => undefined,
+  openTradingSetup: () => undefined,
+  refresh: () => undefined,
   openSentOffers: () => undefined,
   showView: () => undefined,
   pair: () => undefined,
@@ -35,7 +38,9 @@ const noActions: PopupActions = {
   saveSettings: () => undefined,
 };
 
-const pairedState: PopupState = {
+type Paired = Extract<PopupState, { paired: true }>;
+
+const pairedState: Paired = {
   paired: true,
   settings: DEFAULT_SETTINGS,
   siteOrigin: SITE,
@@ -46,6 +51,14 @@ const pairedState: PopupState = {
   follow: {},
   askSeller: [],
   tried: [],
+  sentHere: [],
+  renewing: false,
+  browser: 'Chrome on macOS',
+};
+
+const notLinked: PopupState = {
+  ...{ paired: false, settings: DEFAULT_SETTINGS, siteOrigin: SITE },
+  disconnectUnconfirmed: false,
 };
 
 function text(element: HTMLElement): string {
@@ -61,17 +74,13 @@ function copyOf(assetId: string): ExtensionInventoryCopy {
 
 describe('what a seller agrees to by connecting', () => {
   it('stands beside the field for a code, in the popup and on the welcome page, with the privacy page', () => {
-    const unpaired: PopupState = {
-      ...{ paired: false, settings: DEFAULT_SETTINGS, siteOrigin: SITE },
-      disconnectUnconfirmed: false,
-    };
     const welcome = {
       ...{ pair: noActions.pair, replace: noActions.replace },
       keep: noActions.keep,
     };
     for (const page of [
-      renderPopup(unpaired, 'overview', noActions, NOW),
-      renderWelcome(unpaired, { ...welcome, finish: noActions.openSite }, null),
+      renderPopup(notLinked, 'overview', noActions, NOW),
+      renderWelcome(notLinked, { ...welcome, finish: noActions.openSite }, null),
     ]) {
       expect(text(page)).toContain('By connecting you agree. Privacy');
       expect(text(page)).toContain('gives Floatline a Steam token that ends within a day');
@@ -87,201 +96,228 @@ describe('what a seller agrees to by connecting', () => {
 });
 
 describe('the popup', () => {
-  it('groups the open sales, with honest words for protection', () => {
-    const popup = renderPopup(pairedState, 'overview', noActions, NOW);
-    const words = text(popup);
-    expect(words).toContain('$249.17');
-    expect(words).toContain('4 sales in progress');
-    // The offer goes out by itself: nobody is called to act, and Send stays for who will not wait.
-    expect(words).toContain('To send1Bayonet');
-    expect(words).not.toContain('Send now');
-    expect(words).toContain('Offers go out by themselves. You confirm in the Steam app.');
-    expect(words).toContain('Sold $482.95 · FL-7K2M9Q');
-    expect(words).toContain('To cancel1');
-    expect(words).toContain('Offer sent 23 min ago · confirm it in the Steam Mobile app');
-    expect(words).toContain('Not accepted in time.');
-    expect(words).not.toMatch(/Action needed|Cancel your offer|Cancel the offer\./);
-    expect(words).toContain('Buyer accepted · you get');
-    expect(words).toContain('paid after Steam’s protection');
-    expect(words).toContain('not before');
-    expect(words).not.toMatch(/escrow|paid when it ends|confirm delivery|prove/i);
+  type Steam = Paired['steam'];
+  const draw = (change: Partial<Paired> = {}, view: View = 'overview', actions = noActions) =>
+    renderPopup({ ...pairedState, ...change }, view, actions, NOW);
+  const statusOf = (popup: HTMLElement) => popup.querySelector('.popup-status')?.textContent;
+  const rowOf = (popup: HTMLElement, sale: SellerSale) => {
+    const row = popup.querySelector<HTMLElement>(`[data-order="${sale.orderId}"]`);
+    return row === null ? '' : text(row);
+  };
+  const seen = (change: Partial<FollowView>): FollowView => ({
+    ...{ step: 'watch', offerState: null, tradeStatus: null, problem: null, fallback: null },
+    ...{ reference: 'FL-ZZ2349', leftover: [], leftoverAsking: [], canceledItem: null },
+    ...change,
   });
+  const [toSend, sent, cancel, protection] = world.popup.sales;
+  if (
+    toSend === undefined ||
+    sent === undefined ||
+    cancel === undefined ||
+    protection === undefined
+  ) {
+    throw new Error('fixture');
+  }
 
-  it('says when a sale is paid by how it is followed, and nothing where both kinds stand', () => {
-    const protection = world.popup.sales[3];
-    if (protection === undefined) throw new Error('fixture');
-    const noteOf = (...followed: boolean[]) => {
-      const sales = followed.map((followedOnSteam) => ({ ...protection, followedOnSteam }));
-      const state = { ...pairedState, popup: { ...world.popup, sales } };
-      const popup = renderPopup(state, 'overview', noActions, NOW);
-      return popup.querySelector('.popup-group-note')?.textContent ?? null;
-    };
-    expect(noteOf(true)).toBe('paid after Steam’s protection');
-    expect(noteOf(false)).toBe('paid once tradable at the buyer');
-    expect(noteOf(true, false)).toBeNull();
-  });
-
-  it('shows the sale alert with what the seller gets, and no buyer’s name', () => {
-    const popup = renderPopup(pairedState, 'alert', noActions, NOW);
-    const words = text(popup);
-    expect(words).toContain('Item sold');
-    expect(words).toContain('Tiger Tooth');
-    expect(words).toContain('Fee 2.5%');
-    expect(words).toContain('−$12.07');
-    expect(words).toContain('$470.88');
-    expect(words).toContain('left to send · FL-7K2M9Q');
-    // The worker sends it by itself: the button is for who will not wait.
-    expect(popup.querySelector('[data-testid="alert-send"]')?.textContent).toBe('Send now');
-    expect(words).toContain(
-      'Or wait: it goes out by itself within a minute. Then confirm in the Steam app.',
+  it('shows the balance, how things stand, and each open sale by where it is', () => {
+    const popup = draw();
+    expect(statusOf(popup)).toBe('Active');
+    expect(text(popup)).toContain('$249.17');
+    expect(text(popup)).toContain('Same Steam account as Floatline');
+    expect(text(popup)).toContain('Live · 6');
+    expect(text(popup)).toContain('Trades in progress · 4');
+    // The offer goes out by itself, and so does the cancel: nobody is called to act for them.
+    expect(rowOf(popup, toSend)).toBe(
+      'Bayonet | Tiger ToothSold $482.95 · FL-7K2M9QSending11:42 left',
     );
-    expect(words).not.toContain('Link verified');
+    expect(rowOf(popup, sent)).toContain('Sent 23 min agoConfirm in app11:36 left');
+    expect(rowOf(popup, cancel)).toContain('Not accepted in time.');
+    expect(rowOf(popup, protection)).toContain('You get $116.41ProtectedPays from 26 Nov');
+    expect(text(popup)).not.toMatch(/Action needed|Cancel the offer\.|did not go out/);
+    expect(text(popup)).not.toMatch(/escrow|paid when it ends|confirm delivery|prove/i);
   });
 
-  it('promises no offer by itself while something stops it, and no rate it was not told', () => {
-    const [sold] = world.popup.sales;
-    if (sold === undefined) throw new Error('fixture');
-    const alert = { ...sold, fee: { amount: '1', currency: 'USD' as const } };
-    const state: PopupState = { ...pairedState, alert, steam: 'signed_out' };
-    expect(text(renderPopup(state, 'alert', noActions, NOW))).not.toContain('by itself');
-    expect(text(renderPopup(state, 'alert', noActions, NOW))).toContain('Fee 2.5%');
-    const unsaid = { ...alert, feeBasisPoints: undefined };
-    const words = text(renderPopup({ ...state, alert: unsaid }, 'alert', noActions, NOW));
-    expect(words).toContain('Fee');
-    expect(words).not.toContain('%');
+  it('names the one thing that needs the seller, and opens its sale', () => {
+    const shown: View[] = [];
+    const popup = draw({}, 'overview', { ...noActions, showView: (view) => shown.push(view) });
+    const need = popup.querySelector<HTMLButtonElement>('[data-testid="need"]');
+    expect(need === null ? '' : text(need)).toContain(
+      'Confirm 1 offer in the Steam appAK-47 | Wild Lotus · within 11:36',
+    );
+    need?.click();
+    expect(shown).toEqual([{ sale: sent.orderId }]);
+    // Confirmed, by what this browser saw since: it is the buyer's turn.
+    const confirmed = draw({
+      follow: { [sent.orderId]: seen({ step: 'wait_for_buyer', offerState: 2 }) },
+    });
+    expect(confirmed.querySelector('[data-testid="need"]')).toBeNull();
+    expect(rowOf(confirmed, sent)).toContain('With the buyer');
   });
 
-  it('offers no choice of how offers are sent, in the settings or under the sales', () => {
-    const settings = renderPopup(pairedState, 'settings', noActions, NOW);
-    const words = text(settings);
-    expect(words).not.toMatch(/Sending offers|Automatic/);
-    expect(words).not.toContain('Funds released');
-    expect(words).not.toContain('Steam Market listings');
-    expect(words).toContain('We never see your Steam password.');
-    const overview = renderPopup(pairedState, 'overview', noActions, NOW);
-    expect(overview.querySelectorAll('[role="radio"], [role="switch"]')).toHaveLength(0);
+  it('shows a sale step by step, with what the seller gets, and no buyer’s name', () => {
+    const popup = draw({}, { sale: toSend.orderId });
+    const words = text(popup);
+    expect(statusOf(popup)).toBe('Sending');
+    expect(words).toContain('Sold · FL-7K2M9QBayonet | Tiger ToothFactory New · 0.0310');
+    expect(words).toContain('You get, after the 2.5% fee$470.88');
+    expect(words).toContain(
+      'Goes out by itself within a minute. Then confirm it in the Steam app.',
+    );
+    expect(words).toContain('Send within 11:42:00');
+    // The worker sends it by itself: the button is for who will not wait.
+    expect(popup.querySelector('[data-testid="sale-send"]')?.textContent).toBe('Send now');
+
+    const out = text(draw({ sentHere: [sent.orderId] }, { sale: sent.orderId }));
+    expect(out).toContain('Buyer checked. No trade hold.');
+    expect(out).toContain('Offer #7300000001 · tagged FL-3HX8PN');
+    expect(out).toContain('Confirm it in the Steam app');
+    expect(out).toContain('Confirm within 11:36:00');
+    // An offer made without the extension: nothing of it was checked, and nothing is said of a check.
+    expect(text(draw({}, { sale: sent.orderId }))).not.toContain('Buyer checked');
   });
 
-  it('checks the Steam account only once it is compared and the seller’s', () => {
-    const chipOf = (steam: Extract<PopupState, { paired: true }>['steam']) => {
-      const chips = renderPopup({ ...pairedState, steam }, 'overview', noActions, NOW);
-      const chip = chips.querySelector('.popup-chips > .ext-chip');
-      return [
-        chip?.textContent,
-        chip?.querySelector('[data-icon]')?.getAttribute('data-icon') ?? null,
-      ];
+  it('says when a sale is paid by how it is followed', () => {
+    const paid = (followedOnSteam: boolean) => {
+      const sales = [{ ...protection, followedOnSteam }];
+      return text(draw({ popup: { ...world.popup, sales } }, { sale: protection.orderId }));
     };
-    expect(chipOf('found')).toEqual(['Steam: Player One', 'check']);
-    expect(chipOf('not_checked')).toEqual(['Steam not checked', null]);
-    expect(chipOf('other_account')).toEqual(['Another Steam account', 'danger']);
-    expect(chipOf('signed_out')).toEqual(['Steam signed out', 'danger']);
+    expect(paid(true)).toContain('In Steam’s trade protection. You’re paid after it.');
+    expect(paid(false)).toContain('You’re paid once it is tradable at the buyer');
+  });
+
+  it('promises no offer by itself while something stops it, no rate it was not told, and no money for a sale that ended', () => {
+    const sale: View = { sale: toSend.orderId };
+    expect(text(draw({ steam: 'signed_out' }, sale))).not.toContain('by itself');
+    const unsaid = { ...toSend, feeBasisPoints: undefined };
+    const words = text(draw({ popup: { ...world.popup, sales: [unsaid] } }, sale));
+    expect(words).toContain('after the fee');
+    expect(words).not.toContain('%');
+    const ended = text(draw({}, { sale: cancel.orderId }));
+    expect(ended).toContain('Not sold · FL-Q5WD2R');
+    expect(ended).not.toContain('You get');
+  });
+
+  it('offers no choice of how offers are sent, and says what is always so', () => {
+    const settings = draw({}, 'settings');
+    const words = text(settings);
+    expect(words).not.toMatch(/Automatic|One click/i);
+    expect(words).toContain('We never see your Steam password.');
+    expect(words).toContain('This browser · Chrome on macOS');
+    const switches = [...settings.querySelectorAll('[role="switch"]')];
+    expect(switches.map((one) => one.getAttribute('aria-label'))).toEqual([
+      'A skin sold',
+      'Buyer accepted',
+      'Float and price on my inventory',
+    ]);
+    expect(draw().querySelectorAll('[role="radio"], [role="switch"]')).toHaveLength(0);
+  });
+
+  it('says the worst thing that stands in the way of the sales, with one way out of it', () => {
+    let opened = 0;
+    const actions = {
+      ...noActions,
+      openSteam: () => {
+        opened += 1;
+      },
+    };
+    const words: Readonly<Partial<Record<Steam, string>>> = {
+      other_account:
+        'Steam is signed in to another accountFloatline is linked to Player One, but Steam in this browser uses another account.',
+      signed_out: 'Steam is signed out in this browserSign in as Player One.',
+      ended: 'Your Steam session ended',
+    };
+    for (const steam of ['other_account', 'signed_out', 'ended'] as const) {
+      const popup = draw({ steam }, 'overview', actions);
+      expect(statusOf(popup), steam).toBe('Action needed');
+      expect(text(popup), steam).toContain(words[steam]);
+      expect(text(popup), steam).toContain('1 sale is waiting. Send it within 11:42:00');
+      expect(text(popup), steam).toContain('Not accepted in time. Cancel the offer.');
+      popup.querySelector<HTMLButtonElement>('[data-testid="open-steam"]')?.click();
+    }
+    expect(opened).toBe(3);
+    // Nothing the seller does there mends this one, and nobody is sent to make an offer by hand.
+    const unreadable = draw({ steam: 'unreadable' });
+    expect(text(unreadable)).toContain('Cannot read your Steam session');
+    expect(unreadable.querySelector('[data-testid="open-steam"]')).toBeNull();
+    // Steam not answering ends by itself.
+    const silent = draw({ steam: 'unavailable', popup: { ...world.popup, sales: [protection] } });
+    expect(text(silent)).toContain('Steam is not answeringWe try again by ourselves');
+    expect(text(silent)).not.toContain('Action needed');
+  });
+
+  it('says what a seller still needs before their skins can go on sale', () => {
+    const seller = {
+      ...world.popup.seller,
+      readiness: { state: 'steps_left' as const, steps: ['tradeLink' as const] },
+    };
+    const popup = draw({ popup: { ...world.popup, seller } });
+    expect(text(popup)).toContain('Your Steam trade link is missing');
+    expect(text(popup)).toContain('Signed in as Player One');
+    // The offers of the sales they have go out all the same.
+    expect(text(popup)).not.toContain('is waiting');
+    expect(rowOf(popup, toSend)).toContain('Sending');
+  });
+
+  it('says it is reconnecting only while Steam’s page is open for it, and what buyers see meanwhile', () => {
+    const since = new Date(NOW.getTime() - 42 * 60_000).toISOString();
+    const hidden = { ...world.popup, steam: { state: 'ended' as const, since, hidden: true } };
+    const popup = draw({ steam: 'ended', renewing: true, popup: hidden });
+    expect(statusOf(popup)).toBe('Reconnecting');
+    expect(text(popup)).toContain('6 listings hiddenOffline 42 min');
+    expect(text(popup)).toContain('Last seen 42 min ago');
+    expect(statusOf(draw({ steam: 'ended', popup: hidden }))).toBe('Action needed');
+    expect(text(draw({ steam: 'ended', popup: hidden }))).toContain('6 listings hidden');
+    const live = { ...hidden, steam: { ...hidden.steam, hidden: false } };
+    expect(text(draw({ steam: 'ended', popup: live }))).not.toContain('hidden');
   });
 
   it('says a sale tried before waits for a press, and keeps Send on its row', () => {
-    const toSend = world.popup.sales[0];
-    if (toSend === undefined) throw new Error('fixture');
     const pressed: string[] = [];
-    const popup = renderPopup(
-      { ...pairedState, tried: [toSend.orderId] },
-      'overview',
-      { ...noActions, sendSale: (id) => pressed.push(id) },
-      NOW,
-    );
-    const words = text(popup);
-    expect(words).toContain('Send now1Action needed');
-    expect(words).toContain('The last try did not go through. Press Send.');
+    const popup = draw({ tried: [toSend.orderId] }, 'overview', {
+      ...noActions,
+      sendSale: (id) => pressed.push(id),
+    });
+    expect(text(popup)).toContain('1 offer did not go out');
+    expect(rowOf(popup, toSend)).toContain('The last try did not go through. Press Send.');
     popup.querySelector<HTMLButtonElement>(`[data-testid="send-${toSend.orderId}"]`)?.click();
     expect(pressed).toEqual([toSend.orderId]);
   });
 
   it('says what Floatline kept of the extension’s look at each trade', () => {
-    const [toSend, sent, cancel, protection] = world.popup.sales;
-    if (
-      toSend === undefined ||
-      sent === undefined ||
-      cancel === undefined ||
-      protection === undefined
-    ) {
-      throw new Error('fixture');
-    }
     const seenAt = NOW.toISOString();
-    const popup = renderPopup(
-      {
-        ...pairedState,
-        popup: {
-          ...world.popup,
-          sales: [
-            toSend,
-            {
-              ...sent,
-              followed: {
-                seenAt,
-                trade: { state: 'confirm_in_app', tradeOfferId: '7300000001' },
-                notTheOffer: null,
-              },
-            },
-            {
-              ...cancel,
-              followed: {
-                seenAt,
-                trade: {
-                  state: 'offer_ended',
-                  tradeOfferId: '7300000002',
-                  how: 'declined',
-                  by: 'buyer',
-                  endedAt: null,
-                },
-                notTheOffer: null,
-              },
-            },
-            {
-              ...protection,
-              followed: {
-                seenAt,
-                trade: { state: 'undone', tradeId: '5100000001', undoneAt: null },
-                notTheOffer: null,
-              },
-            },
-          ],
-        },
-      },
-      'overview',
-      noActions,
-      NOW,
-    );
-    const words = text(popup);
-    expect(words).toContain('Offer sent · confirm it in the Steam Mobile app');
-    expect(words).toContain('The buyer declined the offer.');
-    expect(words).toContain(
+    const kept = (sale: SellerSale, trade: NonNullable<SaleFollowed['trade']>): SellerSale => ({
+      ...sale,
+      followed: { seenAt, trade, notTheOffer: null },
+    });
+    const sales = [
+      kept(sent, { state: 'waiting_for_buyer', tradeOfferId: '7300000001' }),
+      kept(cancel, {
+        ...{ state: 'offer_ended', tradeOfferId: '7300000002', how: 'declined' },
+        ...{ by: 'buyer', endedAt: null },
+      }),
+      kept(protection, { state: 'undone', tradeId: '5100000001', undoneAt: null }),
+    ];
+    const popup = draw({ popup: { ...world.popup, sales } });
+    expect(rowOf(popup, sent)).toContain('With the buyer');
+    expect(rowOf(popup, cancel)).toContain('The buyer declined the offer.');
+    expect(rowOf(popup, protection)).toContain(
       'Steam shows this trade undone. A person at Floatline will look before this sale is paid.',
     );
+    // The same from this browser's own look alone, before Floatline kept it.
+    const undone = { [protection.orderId]: seen({ tradeStatus: 12 }) };
+    expect(rowOf(draw({ follow: undone }), protection)).toContain('Steam shows this trade undone.');
   });
 
   it('offers to cancel what an ended sale left open at Steam, on the seller’s click', () => {
     const cancelled: string[] = [];
     const orderId = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c51';
-    const popup = renderPopup(
-      {
-        ...pairedState,
-        follow: {
-          [orderId]: {
-            step: 'watch',
-            offerState: 9,
-            tradeStatus: null,
-            problem: null,
-            fallback: null,
-            reference: 'FL-ZZ2349',
-            leftover: ['7300000070'],
-            leftoverAsking: [],
-            canceledItem: null,
-          },
-        },
-      },
+    const popup = draw(
+      { follow: { [orderId]: seen({ offerState: 9, leftover: ['7300000070'] }) } },
       'overview',
       { ...noActions, cancelSale: (id) => cancelled.push(id) },
-      NOW,
     );
-    expect(text(popup)).toContain('Left open at Steam');
+    expect(statusOf(popup)).toBe('Action needed');
+    expect(text(popup)).toContain('Cancel 1 offer');
     expect(text(popup)).toContain(
       'This sale has ended, but your offer 7300000070 for it is still open at Steam.',
     );
@@ -291,27 +327,10 @@ describe('the popup', () => {
 
   it('says which offer it canceled by itself, by the item, with nothing to press', () => {
     const orderId = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c53';
-    const popup = renderPopup(
-      {
-        ...pairedState,
-        follow: {
-          [orderId]: {
-            step: 'watch',
-            offerState: 6,
-            tradeStatus: null,
-            problem: null,
-            fallback: null,
-            reference: 'FL-ZZ2351',
-            leftover: [],
-            leftoverAsking: [],
-            canceledItem: 'AK-47 | Wild Lotus (Factory New)',
-          },
-        },
-      },
-      'overview',
-      noActions,
-      NOW,
-    );
+    const canceledItem = 'AK-47 | Wild Lotus (Factory New)';
+    const popup = draw({
+      follow: { [orderId]: seen({ reference: 'FL-ZZ2351', offerState: 6, canceledItem }) },
+    });
     const row = popup.querySelector<HTMLElement>(`[data-order="${orderId}"]`);
     expect(row === null ? '' : text(row)).toBe(
       'AK-47 | Wild Lotus (Factory New)FL-ZZ2351 · Canceled an offer for a sale that ended.',
@@ -321,184 +340,73 @@ describe('the popup', () => {
 
   it('says when a leftover asks for items in return, beside its Cancel', () => {
     const orderId = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c52';
-    const popup = renderPopup(
-      {
-        ...pairedState,
-        follow: {
-          [orderId]: {
-            step: 'watch',
-            offerState: 2,
-            tradeStatus: null,
-            problem: null,
-            fallback: null,
-            reference: 'FL-ZZ2350',
-            leftover: ['7300000092'],
-            leftoverAsking: ['7300000092'],
-            canceledItem: null,
-          },
-        },
-      },
-      'overview',
-      noActions,
-      NOW,
-    );
+    const asking = { leftover: ['7300000092'], leftoverAsking: ['7300000092'] };
+    const popup = draw({ follow: { [orderId]: seen({ offerState: 2, ...asking }) } });
     expect(text(popup)).toContain('Offer 7300000092 asks for items in return');
     expect(popup.querySelector(`[data-testid="cancel-${orderId}"]`)).not.toBeNull();
   });
 
-  it('draws what a build adds in the settings and under the pairing form, and nothing where it adds nothing', () => {
+  it('draws what a build adds in the settings and under the form for a code, and nothing where it adds nothing', () => {
     const settings = (development: HTMLElement | null) =>
       renderPopup(pairedState, 'settings', noActions, NOW, { development });
     const unpaired = (development: HTMLElement | null) =>
-      renderPopup(
-        {
-          paired: false,
-          settings: DEFAULT_SETTINGS,
-          siteOrigin: SITE,
-          disconnectUnconfirmed: false,
-        },
-        'overview',
-        noActions,
-        NOW,
-        { development },
-      );
-    for (const draw of [settings, unpaired]) {
+      renderPopup(notLinked, 'overview', noActions, NOW, { development });
+    for (const drawn of [settings, unpaired]) {
       const added = document.createElement('p');
       added.textContent = 'What a build adds';
-      expect(draw(added).contains(added)).toBe(true);
-      expect(text(draw(null))).not.toContain('What a build adds');
+      expect(drawn(added).contains(added)).toBe(true);
+      expect(text(drawn(null))).not.toContain('What a build adds');
     }
   });
 
-  it('says when the Steam session has ended, with one button to Steam’s own page', () => {
-    let opened = 0;
-    const popup = renderPopup(
-      { ...pairedState, steam: 'ended' },
-      'overview',
-      {
-        ...noActions,
-        openSteam: () => {
-          opened += 1;
-        },
+  it('says what the last send or cancel came to, and where to go instead', () => {
+    const problem = { message: 'Steam did not send the offer.', retry: false };
+    const failed = draw({
+      follow: {
+        [toSend.orderId]: seen({ step: 'send', problem, fallback: 'trade_offer_page' }),
       },
-      NOW,
-    );
-    expect(text(popup)).toContain('Your Steam session ended.');
-    expect(text(popup)).not.toContain('not answering');
-    const buttons = [...popup.querySelectorAll('button')].filter(
-      (button) => button.textContent === 'Open Steam',
-    );
-    expect(buttons).toHaveLength(1);
-    buttons[0]?.click();
-    expect(opened).toBe(1);
-  });
-
-  it('says when the extension cannot read the Steam session, and sends no one to make an offer by hand', () => {
-    const popup = renderPopup({ ...pairedState, steam: 'unreadable' }, 'overview', noActions, NOW);
-    expect(text(popup)).toContain('Cannot read your Steam session.');
-    expect(text(popup)).not.toContain('Steam’s own page');
-  });
-
-  it('says when Steam is signed out or another account, and what the follow found', () => {
-    const signedOut = renderPopup(
-      { ...pairedState, steam: 'signed_out' },
-      'overview',
-      noActions,
-      NOW,
-    );
-    expect(text(signedOut)).toContain('Steam is signed out in this browser. Sign in as Player One');
-    expect(text(signedOut)).toContain('Steam signed out');
-    const other = renderPopup(
-      { ...pairedState, steam: 'other_account' },
-      'overview',
-      noActions,
-      NOW,
-    );
-    expect(text(other)).toContain('Steam is signed in to another account in this browser.');
-    // Nothing goes by itself then: the seller is called to act.
-    expect(text(other)).toContain('Send now1Action needed');
-    expect(text(other)).toContain('Cancel your offer1Action needed');
-    const protection = world.popup.sales[3];
-    const toSend = world.popup.sales[0];
-    if (protection === undefined || toSend === undefined) throw new Error('fixture');
-    const followed = renderPopup(
-      {
-        ...pairedState,
-        follow: {
-          [protection.orderId]: {
-            step: 'watch',
-            offerState: 3,
-            tradeStatus: 12,
-            problem: null,
-            fallback: null,
-            reference: 'FL-M9TB4E',
-            leftover: [],
-            leftoverAsking: [],
-            canceledItem: null,
-          },
-          [toSend.orderId]: {
-            step: 'send',
-            offerState: null,
-            tradeStatus: null,
-            problem: { message: 'Steam did not send the offer.', retry: false },
-            fallback: 'trade_offer_page',
-            reference: 'FL-7K2M9Q',
-            leftover: [],
-            leftoverAsking: [],
-            canceledItem: null,
-          },
-        },
-      },
-      'overview',
-      noActions,
-      NOW,
-    );
-    expect(text(followed)).toContain(
-      'Steam shows this trade undone. A person at Floatline will look before this sale is paid.',
-    );
-    expect(text(followed)).toContain('Steam did not send the offer.');
-    expect(followed.querySelector(`[data-testid="fallback-${toSend.orderId}"]`)?.textContent).toBe(
+    });
+    expect(rowOf(failed, toSend)).toContain('Steam did not send the offer.');
+    expect(failed.querySelector(`[data-testid="fallback-${toSend.orderId}"]`)?.textContent).toBe(
       'Open in Steam',
     );
   });
 
-  it('asks to be paired while it is not', () => {
-    const popup = renderPopup(
+  it('says so when Floatline does not answer, and asks again on a press', () => {
+    let asked = 0;
+    const popup = draw(
+      { popup: null, problem: { message: 'Floatline cannot be reached.', retry: true } },
+      'overview',
       {
-        paired: false,
-        settings: DEFAULT_SETTINGS,
-        siteOrigin: SITE,
-        disconnectUnconfirmed: true,
+        ...noActions,
+        refresh: () => {
+          asked += 1;
+        },
       },
+    );
+    expect(statusOf(popup)).toBe('Not connected');
+    expect(text(popup)).toContain('Floatline cannot be reached.');
+    popup.querySelector<HTMLButtonElement>('.popup-card .ext-button')?.click();
+    expect(asked).toBe(1);
+  });
+
+  it('asks to be linked while it is not, on the site’s Trading setup, and says why a code failed', () => {
+    const popup = renderPopup(
+      { ...notLinked, disconnectUnconfirmed: true },
       'overview',
       noActions,
       NOW,
       { pairProblem: 'Too many attempts. Try again in 9 minutes.' },
     );
-    expect(text(popup)).toContain('Pair with Floatline');
+    expect(statusOf(popup)).toBe('Not linked');
+    expect(text(popup)).toContain('Link your Floatline account');
     expect(text(popup)).toContain('Too many attempts. Try again in 9 minutes.');
-  });
-
-  it('sends the seller to Trading setup to pair, where the site offers it, and names that page', () => {
-    const popup = renderPopup(
-      {
-        paired: false,
-        settings: DEFAULT_SETTINGS,
-        siteOrigin: SITE,
-        disconnectUnconfirmed: true,
-      },
-      'overview',
-      noActions,
-      NOW,
+    expect(popup.querySelector('details')?.open).toBe(true);
+    const go = [...popup.querySelectorAll('a')].find(
+      (link) => link.textContent === 'Connect on Floatline',
     );
-    const open = [...popup.querySelectorAll('a')].find(
-      (link) => link.textContent === 'Open Floatline',
-    );
-    expect(open?.getAttribute('href')).toBe(`${SITE}/account/trading-setup`);
-    expect(text(popup)).toContain(
-      'Sign in on Floatline and choose Connect the extension in Account › Trading setup.',
-    );
-    expect(text(popup)).toContain('until you disconnect it in Account › Trading setup.');
+    expect(go?.getAttribute('href')).toBe(`${SITE}/account/trading-setup`);
+    expect(text(popup)).toContain('Disconnect it in Account › Trading setup too.');
     expect(text(popup)).not.toMatch(/› Security|security section/i);
   });
 });
@@ -519,7 +427,7 @@ describe('the welcome page', () => {
   });
 
   it('marks the Steam step done only for the seller’s own account in this browser', () => {
-    const step = (steam: Extract<PopupState, { paired: true }>['steam']) =>
+    const step = (steam: Paired['steam']) =>
       [...renderWelcome({ ...pairedState, steam }, noSteps, null).querySelectorAll('.step')][1];
     expect(step('found')?.getAttribute('data-done')).toBe('true');
     for (const steam of ['not_checked', 'other_account', 'signed_out', 'ended'] as const) {
@@ -528,25 +436,31 @@ describe('the welcome page', () => {
     expect(step('other_account')?.textContent).toContain('sign in as Player One');
   });
 
-  it('sends the seller to Trading setup to pair, and names that page', () => {
-    const page = renderWelcome(
-      {
-        paired: false,
-        settings: DEFAULT_SETTINGS,
-        siteOrigin: SITE,
-        disconnectUnconfirmed: false,
-      },
-      noSteps,
-      null,
+  it('sends the seller to Trading setup to link, and names that page', () => {
+    const page = renderWelcome(notLinked, noSteps, null);
+    const go = [...page.querySelectorAll('a')].find(
+      (link) => link.textContent === 'Connect on Floatline',
     );
-    const open = [...page.querySelectorAll('a')].find(
-      (link) => link.textContent === 'Open Floatline',
-    );
-    expect(open?.getAttribute('href')).toBe(`${SITE}/account/trading-setup`);
+    expect(go?.getAttribute('href')).toBe(`${SITE}/account/trading-setup`);
     expect(text(page)).toContain(
       'Sign in on Floatline and choose Connect the extension in Account › Trading setup.',
     );
     expect(text(page)).not.toMatch(/security section/i);
+  });
+
+  it('says what a seller still has to do on Floatline, beside a Steam account that is found', () => {
+    const seller = {
+      ...world.popup.seller,
+      readiness: { state: 'steps_left' as const, steps: ['steamGuard' as const] },
+    };
+    const page = renderWelcome(
+      { ...pairedState, popup: { ...world.popup, seller } },
+      noSteps,
+      null,
+    );
+    const step = page.querySelectorAll('.step')[1];
+    expect(step?.getAttribute('data-done')).toBe('false');
+    expect(step?.textContent).toContain('Confirm Steam Guard on Floatline.');
   });
 });
 
@@ -576,11 +490,12 @@ describe('the trade offer panel', () => {
     expect(button?.disabled).toBe(false);
     const words = text(panel);
     expect(words).toContain('Floatline sale FL-7K2M9Q');
-    expect(words).toContain('Buyer matches trade link');
-    expect(words).toContain('Buyer Two');
-    expect(words).toContain('float 0.031047');
+    expect(words).toContain('Buyer Buyer Two, from their trade link');
+    expect(words).toContain('The sold skin, float 0.031047');
+    expect(words).toContain('Nothing else. You get $470.88 on Floatline');
+    expect(words).toContain('Message tagged FL-7K2M9Q');
     expect(words).toContain('No trade hold');
-    expect(words).toContain('You get $470.88 after Steam’s protection.');
+    expect(words).toContain('Press Send offer, then confirm it in the Steam app.');
     expect(words).not.toMatch(/when Steam’s trade protection ends|escrow/i);
   });
 

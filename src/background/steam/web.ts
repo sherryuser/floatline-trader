@@ -256,27 +256,38 @@ export function createSteamRequests(origins: SteamOrigins, deps: SteamRequestsDe
   }
 
   /**
-   * The answer, or why there is none. A page's redirect to a host this extension may not read ends
-   * there, and the browser says no more of it than of a dropped connection. Asked without
-   * following, a redirect answers and a dead network does not; and since Steam's own `/my/…` pages
-   * redirect within Steam too, the page is asked for once more before it counts as sent away.
+   * The answer, or why there is none.
+   *
+   * A page of Steam's is never followed blindly. When the session has ended, Steam sends each page on to its sign-in, which
+   * this extension may not read: the browser stops such a request, and lists it as an error of the extension's. So a page is
+   * asked for without following, which tells that it redirects and never where to, and then Steam's home page the same way:
+   * that one redirects nowhere while the session is good. Where it redirects, the session has ended; where it answers, the
+   * other page only goes on within Steam, as the `/my/…` ones do to the account's own address, and is followed.
+   *
+   * Were the home page ever to redirect with a good session, that session would read as ended until the next look, which
+   * asks anew, and only where the cookies do not hold it. Nothing is opened for that: `sight.ts` goes by the token alone.
    */
   async function fetched(
     url: string,
     init: RequestInit,
   ): Promise<Response | 'sent_away' | 'no_answer'> {
-    const ask = (redirect: RequestInit['redirect']) =>
-      deps.fetch(url, { ...init, ...(redirect === undefined ? {} : { redirect }) }).then(
+    const ask = (address: string, redirect: RequestInit['redirect']) =>
+      deps.fetch(address, { ...init, ...(redirect === undefined ? {} : { redirect }) }).then(
         (response) => response,
         () => null,
       );
-    const first = await ask(init.redirect);
-    if (first !== null) return first;
-    if (init.redirect !== 'follow') return 'no_answer';
-    const unfollowed = await ask('manual');
-    if (unfollowed === null) return 'no_answer';
-    if (!isRedirect(unfollowed)) return unfollowed;
-    return (await ask('follow')) ?? 'sent_away';
+    if (init.redirect !== 'follow') return (await ask(url, init.redirect)) ?? 'no_answer';
+    // Once more after a request that was dropped on the way: it says nothing of the session.
+    const unfollowed = async (address: string) =>
+      (await ask(address, 'manual')) ?? (await ask(address, 'manual'));
+    const page = await unfollowed(url);
+    if (page === null) return 'no_answer';
+    if (!isRedirect(page)) return page;
+    const home = new URL('/', url).href;
+    const steam = url === home ? page : await unfollowed(home);
+    if (steam === null) return 'no_answer';
+    if (isRedirect(steam)) return 'sent_away';
+    return (await ask(url, 'follow')) ?? 'no_answer';
   }
 
   /** A read, whose answer is of use only when Steam says it is one. */
@@ -291,7 +302,7 @@ export function createSteamRequests(origins: SteamOrigins, deps: SteamRequestsDe
         await request(call, `${origins.community}${path}`, {
           method: 'GET',
           credentials: as === 'signed_in' ? 'include' : 'omit',
-          // Followed only to check where it lands: anywhere but this host is a session ended.
+          // Followed only within Steam (`fetched`): landed anywhere but on this host, the session has ended.
           redirect: 'follow',
           headers: { accept: PAGE_ACCEPT },
         }),

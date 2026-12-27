@@ -15,7 +15,7 @@ test.describe('screenshots', () => {
   test('popup, welcome page and Steam panels', async ({ context, extensionId }) => {
     await pairFromSite(context);
     const popup = await openPopup(context, extensionId);
-    await expect(popup.getByTestId('sale-alert')).toBeVisible();
+    await expect(popup.getByTestId('sale-view')).toBeVisible();
     await popup.waitForTimeout(1500);
     await popup.screenshot({ path: at('popup-alert') });
     await popup.reload();

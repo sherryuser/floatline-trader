@@ -1,90 +1,89 @@
 /**
- * The welcome page, opened once after install: pair with Floatline, whether Steam in this browser is
- * the seller's account, and that offers go out by themselves. Steps one and two fill in by themselves
- * once the site has handed the extension its pairing code.
+ * The welcome page, opened once after install: linking with Floatline, whether Steam in this browser is the seller's
+ * account, that offers go out by themselves, and the icon pinned. The first two fill in by themselves once the site has
+ * handed the extension its pairing code.
  */
-import { agreementNote } from '../agreement.ts';
+import type { SellerStep } from '../contract.ts';
 import type { PopupState, SteamAccountState } from '../messages.ts';
-import { chip, icon, medallion, replacePrompt } from '../ui/components.ts';
+import { VERSION } from '../popup/parts.ts';
+import { chip, icon, logo, replacePrompt } from '../ui/components.ts';
+import type { Icon } from '../ui/components.ts';
 import { SITE_PATHS, siteUrl } from '../site-paths.ts';
+import { codeForm } from '../ui/code-form.ts';
+import type { CodeFormActions } from '../ui/code-form.ts';
 import { h } from '../ui/dom.ts';
 
-export interface WelcomeActions {
-  readonly pair: (code: string) => void;
-  readonly replace: () => void;
-  readonly keep: () => void;
+export interface WelcomeActions extends CodeFormActions {
   readonly finish: () => void;
 }
 
+type Mark = 'done' | 'now' | 'next';
+
 function step(
-  mark: 'done' | number,
-  active: boolean,
+  mark: Mark,
+  number: number,
   title: string,
-  ...body: (HTMLElement | string | null)[]
+  ...body: readonly (HTMLElement | null)[]
 ): HTMLElement {
   return h(
-    'div',
+    'li',
     {
       class: 'step',
-      attrs: { 'data-active': String(active), 'data-done': String(mark === 'done') },
+      attrs: {
+        'data-mark': mark,
+        'data-done': String(mark === 'done'),
+        ...(mark === 'now' ? { 'aria-current': 'step' } : {}),
+      },
     },
     h(
       'span',
       { class: 'step-mark', attrs: { 'aria-hidden': 'true' } },
-      mark === 'done' ? '✓' : String(mark),
+      mark === 'done' ? '✓' : String(number),
     ),
-    h('div', { class: 'step-body' }, h('div', { class: 'step-title' }, title), ...body),
+    h('div', { class: 'step-body' }, h('h2', { class: 'step-title' }, title), ...body),
   );
 }
 
-function pairForm(
+function words(...parts: readonly string[]): HTMLElement {
+  return h('p', { class: 'step-text' }, parts.join(' '));
+}
+
+function linkStep(
+  state: PopupState,
   actions: WelcomeActions,
-  siteOrigin: string,
   problem: string | null,
+  prompt: { readonly connectedTo: string | null } | null,
 ): HTMLElement {
-  const input = h('input', {
-    class: 'code',
-    attrs: {
-      type: 'text',
-      autocomplete: 'off',
-      spellcheck: 'false',
-      maxlength: '12',
-      'aria-label': 'Pairing code',
-      placeholder: 'ABCD2345',
-    },
-  });
-  return h(
-    'div',
-    {},
+  if (state.paired) {
+    const name = state.popup?.seller.displayName ?? null;
+    return step(
+      'done',
+      1,
+      'Floatline account linked',
+      name === null ? null : words(`Signed in as ${name}.`),
+      prompt === null ? null : replacePrompt(prompt.connectedTo, actions.replace, actions.keep),
+    );
+  }
+  return step(
+    'now',
+    1,
+    'Link your Floatline account',
+    words(
+      'Sign in on Floatline and choose Connect the extension in Account › Trading setup. The code comes here by itself.',
+    ),
     h(
-      'form',
+      'a',
       {
-        class: 'pair-form',
-        on: {
-          submit: (event) => {
-            event.preventDefault();
-            actions.pair(input.value);
-          },
+        class: 'ext-button step-press',
+        attrs: {
+          href: siteUrl(state.siteOrigin, SITE_PATHS.accountPairing),
+          target: '_blank',
+          rel: 'noreferrer',
         },
       },
-      input,
-      h('button', { class: 'ext-button', attrs: { type: 'submit' } }, 'Pair'),
-      h(
-        'a',
-        {
-          class: 'ext-button',
-          attrs: {
-            'data-kind': 'ghost',
-            href: siteUrl(siteOrigin, SITE_PATHS.accountPairing),
-            target: '_blank',
-            rel: 'noreferrer',
-          },
-        },
-        'Open Floatline',
-      ),
+      'Connect on Floatline',
     ),
-    problem === null ? null : h('p', { class: 'problem', attrs: { role: 'alert' } }, problem),
-    agreementNote(siteOrigin, 'agreement'),
+    codeForm(state.siteOrigin, actions, problem, prompt),
   );
 }
 
@@ -95,18 +94,97 @@ function steamHere(account: SteamAccountState, name: string | null): string | nu
     case 'found':
       return null;
     case 'not_checked':
-      return 'Steam not checked';
+      return 'Steam not checked yet.';
     case 'signed_out':
-      return `Steam is signed out in this browser: sign in as ${as}`;
+      return `Steam is signed out in this browser: sign in as ${as}.`;
     case 'other_account':
-      return `Another Steam account in this browser: sign in as ${as}`;
+      return `Another Steam account in this browser: sign in as ${as}.`;
     case 'ended':
-      return 'Your Steam session ended: open Steam';
+      return 'Your Steam session ended: open Steam.';
     case 'unreadable':
-      return 'Cannot read your Steam session';
+      return 'Cannot read your Steam session.';
     case 'unavailable':
-      return 'Steam not answering';
+      return 'Steam is not answering.';
   }
+}
+
+const STILL: Readonly<Record<Exclude<SellerStep, 'extension'>, string>> = {
+  tradeLink: 'Add your trade link on Floatline.',
+  steamGuard: 'Confirm Steam Guard on Floatline.',
+};
+
+function steamStep(state: PopupState, ready: boolean): HTMLElement {
+  if (!state.paired) {
+    return step('next', 2, 'Steam in this browser', words('Checked once you are linked.'));
+  }
+  if (state.popup === null) {
+    return step(
+      'now',
+      2,
+      'Steam in this browser',
+      words(state.problem?.message ?? 'Floatline did not answer.'),
+    );
+  }
+  const { displayName: name, readiness } = state.popup.seller;
+  if (ready) {
+    const account = name === null ? 'The same account.' : `Same account: ${name}.`;
+    return step(
+      'done',
+      2,
+      'Steam found in this browser',
+      words(account, 'Steam Guard Mobile is on.'),
+    );
+  }
+  const missing = readiness.state === 'ready' ? [] : readiness.steps;
+  const wrong = steamHere(state.steam, name);
+  return step(
+    'now',
+    2,
+    wrong === null ? 'Steam found in this browser' : 'Steam in this browser',
+    words(
+      ...(wrong === null ? [] : [wrong]),
+      ...missing.flatMap((one) => (one === 'extension' ? [] : [STILL[one]])),
+    ),
+  );
+}
+
+function pinPicture(): HTMLElement {
+  return h(
+    'span',
+    { class: 'pin', attrs: { 'aria-hidden': 'true' } },
+    h('span', { class: 'pin-puzzle' }, icon('widget', 14)),
+    h('span', { class: 'pin-then' }, '›'),
+    h(
+      'span',
+      { class: 'pin-row' },
+      logo(13),
+      'Floatline Trader',
+      h('span', { class: 'pin-press' }, 'Pin'),
+    ),
+  );
+}
+
+function does(
+  name: Icon,
+  title: string,
+  text: string,
+  side: HTMLElement | null = null,
+): HTMLElement {
+  return h(
+    'li',
+    { class: 'does' },
+    h('span', { class: 'does-icon' }, icon(name, 19)),
+    h(
+      'span',
+      { class: 'does-text' },
+      h('span', { class: 'does-title' }, title, side),
+      h('span', { class: 'does-sub' }, text),
+    ),
+  );
+}
+
+function sure(name: Icon, text: string): HTMLElement {
+  return h('li', { class: 'sure' }, icon(name, 16), text);
 }
 
 export function renderWelcome(
@@ -115,24 +193,8 @@ export function renderWelcome(
   problem: string | null,
   prompt: { readonly connectedTo: string | null } | null = null,
 ): HTMLElement {
-  const paired = state.paired && state.popup !== null;
-  const seller = state.paired ? (state.popup?.seller ?? null) : null;
-  const steps = seller === null || seller.readiness.state === 'ready' ? [] : seller.readiness.steps;
-  const steamParts = [
-    seller?.displayName ?? null,
-    steps.includes('steamGuard') ? 'Steam Guard needed' : 'Steam Guard on',
-    steps.includes('tradeLink') ? 'trade link needed' : 'trade link saved',
-  ].filter((part): part is string => part !== null);
-  const browserSteam = steamHere(
-    state.paired ? state.steam : 'not_checked',
-    seller?.displayName ?? null,
-  );
-  const steamReady =
-    paired &&
-    !steps.includes('steamGuard') &&
-    !steps.includes('tradeLink') &&
-    browserSteam === null;
-
+  const ready =
+    state.paired && state.steam === 'found' && state.popup?.seller.readiness.state === 'ready';
   return h(
     'main',
     { class: 'welcome' },
@@ -141,118 +203,85 @@ export function renderWelcome(
       { class: 'left' },
       h(
         'div',
-        { class: 'brand' },
-        medallion(30, 8),
-        h('span', { class: 'brand-word' }, 'FLOATLINE'),
-      ),
-      h(
-        'h1',
-        {},
-        'Three steps and',
-        h('br'),
-        h('span', { class: 'ext-gold-text' }, 'you’re ready to sell.'),
-      ),
-      h(
-        'p',
-        { class: 'lead' },
-        'The extension sends your sale offers on Steam from this browser and follows each one to the trade, so buyers get their item and you get paid.',
-      ),
-      step(
-        paired ? 'done' : 1,
-        !paired,
-        paired ? 'Paired with Floatline' : 'Pair with Floatline',
-        paired
-          ? h(
-              'div',
-              {},
-              h('div', { class: 'step-text' }, seller?.displayName ?? 'Your Floatline account'),
-              prompt === null
-                ? null
-                : h(
-                    'div',
-                    { class: 'welcome-replace' },
-                    replacePrompt(prompt.connectedTo, actions.replace, actions.keep),
-                  ),
-            )
-          : h(
-              'div',
-              {},
-              h(
-                'div',
-                { class: 'step-text' },
-                'Sign in on Floatline and choose Connect the extension in Account › Trading setup. The code comes here by itself, or type it below.',
-              ),
-              pairForm(actions, state.siteOrigin, problem),
+        { class: 'left-inside' },
+        h('p', { class: 'eyebrow' }, `Installed · version ${VERSION}`),
+        h('h1', {}, 'Three checks and you’re ready'),
+        h('p', { class: 'lead' }, 'Takes about a minute.'),
+        h(
+          'ol',
+          { class: 'steps' },
+          linkStep(state, actions, problem, prompt),
+          steamStep(state, ready),
+          step(
+            ready ? 'done' : 'next',
+            3,
+            'Offers go out by themselves',
+            words(
+              'As soon as an item sells. Confirm each one in the Steam app: check the item and who it goes to.',
             ),
-      ),
-      step(
-        steamReady ? 'done' : 2,
-        false,
-        paired
-          ? steamReady
-            ? 'Steam account found'
-            : 'Steam account needs a step'
-          : 'Steam account',
-        h(
-          'div',
-          { class: 'step-text' },
-          paired
-            ? [...steamParts, ...(browserSteam === null ? [] : [browserSteam])].join(' · ')
-            : 'Fills in once the extension is paired.',
-        ),
-      ),
-      step(
-        3,
-        paired,
-        'Offers go out by themselves',
-        h(
-          'div',
-          { class: 'step-text' },
-          'As soon as an item sells. Confirm each one in the Steam app: check the item and who it goes to.',
+            words(
+              'Keep this browser open to sell. No daily sign-in: once a day a Steam page may open behind your tab and close by itself.',
+            ),
+          ),
+          step(
+            ready ? 'now' : 'next',
+            4,
+            'Pin Floatline to your toolbar',
+            words('So you see when something needs you.'),
+            pinPicture(),
+          ),
         ),
         h(
           'div',
-          { class: 'step-text' },
-          'Keep this browser open to sell. No daily sign-in: once a day a Steam page may open behind your tab and close by itself.',
-        ),
-        h(
-          'div',
-          { class: 'step-actions' },
+          { class: 'finish' },
           h(
             'button',
             {
-              class: 'ext-button',
+              class: 'ext-button finish-press',
               attrs: { type: 'button', 'data-testid': 'finish-setup' },
               on: { click: actions.finish },
             },
             'Finish setup',
           ),
+          h('span', { class: 'finish-note' }, 'You can close this tab afterward.'),
         ),
       ),
     ),
     h(
-      'div',
+      'aside',
       { class: 'right' },
-      h('div', { class: 'right-vignette' }),
       h(
         'div',
-        { class: 'pin' },
-        h('span', { class: 'pin-line' }),
-        h('span', { class: 'pin-hint' }, icon('star', 15), 'Pin Floatline to your toolbar'),
-      ),
-      h(
-        'div',
-        { class: 'preview' },
-        h('iframe', {
-          attrs: { src: 'popup.html?preview', title: 'The Floatline popup', tabindex: '-1' },
-        }),
-      ),
-      h(
-        'div',
-        { class: 'trust' },
-        chip('neutral', icon('shield'), 'No password needed'),
-        chip('neutral', icon('eye'), 'Acts only on Floatline offers'),
-        chip('neutral', icon('bolt'), 'Chrome · Edge · Brave'),
+        { class: 'right-inside' },
+        h('h2', { class: 'eyebrow' }, 'What it does'),
+        h(
+          'ul',
+          { class: 'does-list' },
+          does(
+            'plane',
+            'Sends your sale offers',
+            'Only the sold skin, to the right buyer, within the 12-hour window.',
+          ),
+          does(
+            'shield',
+            'Checks offers you receive',
+            'Compares item, float, pattern and stickers with your order before you accept.',
+            chip('muted', 'Soon'),
+          ),
+          does(
+            'sell',
+            'Keeps your listings live',
+            'While it’s connected, your Market listings can sell. Offline for about a day, they hide until it is back.',
+          ),
+        ),
+        h('hr'),
+        h(
+          'ul',
+          { class: 'sure-list' },
+          sure('lock', 'No Steam password or API key'),
+          sure('check', 'Acts only for your Floatline sales'),
+          sure('check', 'Remove it any time'),
+        ),
       ),
     ),
   );

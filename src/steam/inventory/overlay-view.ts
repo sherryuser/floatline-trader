@@ -6,7 +6,7 @@
  */
 import type { ExtensionInventoryCopy, ExtensionInventoryResponse, Money } from '../../contract.ts';
 import type { InventoryOverlayState } from '../../messages.ts';
-import { medallion, wearBar } from '../../ui/components.ts';
+import { logo, wearBar } from '../../ui/components.ts';
 import { h } from '../../ui/dom.ts';
 import { formatAgo, formatFloat, formatMoney, nameParts, sumMoney } from '../../ui/format.ts';
 import { SITE_PATHS, siteUrl } from '../../site-paths.ts';
@@ -84,7 +84,7 @@ export function renderInventoryBar(state: InventoryOverlayState, now: Date): HTM
 }
 
 function bar(...children: HTMLElement[]): HTMLElement {
-  return h('div', { class: 'bar' }, medallion(18, 5), ...children);
+  return h('div', { class: 'bar' }, logo(16), ...children);
 }
 
 function answeredBar(inventory: ExtensionInventoryResponse, now: Date): HTMLElement {
@@ -192,8 +192,8 @@ export function renderSidePanel(selected: SelectedTile, siteOrigin: string): HTM
     h(
       'div',
       { class: 'side-head' },
-      medallion(20, 6),
-      h('span', { class: 'side-wordmark' }, 'FLOATLINE'),
+      logo(18),
+      h('span', { class: 'side-wordmark' }, 'Floatline'),
       h('span', { class: 'side-head-note' }, 'selected item'),
     ),
     h(

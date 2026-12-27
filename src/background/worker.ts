@@ -148,6 +148,9 @@ function browserName(): string {
   return platform === null ? browser : `${browser} on ${platform}`;
 }
 
+/** The toolbar's badge as drawn: its two colors, and the text on both. The browser takes no variable here. */
+const BADGE = { gold: '#ffcf6b', coral: '#ff6a4a', text: '#1a0b06' } as const;
+
 const tokens = indexedDbTokenStore();
 
 const platform: Platform = {
@@ -178,8 +181,9 @@ const platform: Platform = {
       message,
     });
   },
-  setBadge: async (text, title) => {
-    await chrome.action.setBadgeBackgroundColor({ color: '#ff5a4a' });
+  setBadge: async (text, title, tone) => {
+    await chrome.action.setBadgeBackgroundColor({ color: BADGE[tone] });
+    await chrome.action.setBadgeTextColor({ color: BADGE.text });
     await chrome.action.setBadgeText({ text });
     await chrome.action.setTitle({ title });
   },

@@ -4,98 +4,59 @@
  * alpha of a token where it is one.
  */
 :root {
-  --ext-popup-fill: #0f0c0a;
-  --ext-header-fill: #100c0a;
-  --ext-header-glass: linear-gradient(180deg, rgb(22 17 13 / 0.88), rgb(16 12 10 / 0.97));
   --ext-paisley-tile: url('../../assets/paisley-tile.svg') 0 0 / 54px 67.5px;
-  --ext-paisley: url('../../assets/paisley.svg');
-  --ext-medallion: radial-gradient(90% 90% at 30% 20%, #2b1d11, #110c09);
-  --ext-medallion-edge: rgb(255 207 107 / 0.5);
-  --ext-medallion-inset: inset 0 1px 0 rgb(255 240 200 / 0.12);
-  --ext-avatar-fill: #1d1713;
-  --ext-chip-fill: rgb(12 10 9 / 0.72);
+  --ext-mark: url('../../assets/mark-small.svg');
   --ext-glass-4: rgb(255 236 214 / 0.04);
+  --ext-glass-5: rgb(255 236 214 / 0.05);
   --ext-glass-7: rgb(255 236 214 / 0.07);
-  --ext-glass-8: rgb(255 236 214 / 0.08);
   --ext-glass-10: rgb(255 236 214 / 0.1);
   --ext-glass-14: rgb(255 236 214 / 0.14);
   --ext-glass-16: rgb(255 236 214 / 0.16);
   --ext-edge-10: rgb(255 190 120 / 0.1);
   --ext-edge-14: rgb(255 190 120 / 0.14);
   --ext-edge-16: rgb(255 190 120 / 0.16);
+  --ext-gold-wash-10: rgb(255 207 107 / 0.1);
+  --ext-gold-edge-38: rgb(255 207 107 / 0.38);
   --ext-gold-edge-40: rgb(255 207 107 / 0.4);
   --ext-gold-edge-45: rgb(255 207 107 / 0.45);
-  --ext-gold-edge-55: rgb(255 207 107 / 0.55);
   --ext-gold-wash-6: rgb(255 207 107 / 0.06);
-  --ext-gold-glow-10: rgb(255 181 71 / 0.1);
-  --ext-gold-glow-14: rgb(255 181 71 / 0.14);
   --ext-mint-edge-25: rgb(126 226 168 / 0.25);
   --ext-mint-edge-30: rgb(126 226 168 / 0.3);
   --ext-mint-edge-35: rgb(126 226 168 / 0.35);
-  --ext-mint-edge-45: rgb(126 226 168 / 0.45);
   --ext-mint-wash-6: rgb(126 226 168 / 0.06);
   --ext-mint-wash-8: rgb(126 226 168 / 0.08);
+  --ext-mint-wash-10: rgb(126 226 168 / 0.1);
   --ext-mint-wash-14: rgb(126 226 168 / 0.14);
   --ext-coral-edge-30: color-mix(in srgb, var(--fl-negative) 30%, transparent);
   --ext-coral-wash-8: color-mix(in srgb, var(--fl-negative) 8%, transparent);
+  /* The second design's coral, under and around its words in `--fl-negative`. */
+  --ext-coral-wash-10: rgb(255 106 74 / 0.1);
+  --ext-coral-edge-40: rgb(255 106 74 / 0.4);
+  --ext-violet: #c9b8ff;
+  --ext-violet-wash-10: rgb(185 162 255 / 0.1);
+  --ext-violet-edge-38: rgb(185 162 255 / 0.38);
   --ext-card-fill: linear-gradient(180deg, #1a1511, #14110e);
   --ext-well-fill: #120e0b;
-  --ext-timer-fill: #16110d;
   --ext-art-fill: #140f0b;
   --ext-art-vignette: radial-gradient(70% 70% at 50% 50%, transparent 30%, rgb(12 9 7 / 0.85) 100%);
   --ext-knob-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
-  --ext-popup-shadow: 0 30px 70px rgb(0 0 0 / 0.55);
   --ext-art-shadow: drop-shadow(0 14px 14px rgb(0 0 0 / 0.6));
   --ext-marker: #fff;
   --ext-marker-ring: 0 0 0 1.5px #16120f;
-  --ext-badge-red: #ff5a4a;
-  /* Steam's own grays, for what stands on its pages. */
-  --ext-steam-panel: #1e252e;
-  --ext-steam-edge: #2c3540;
-  --ext-steam-text: #c6d0da;
-  --ext-steam-muted: #7b8794;
   --ext-tile-foot: rgb(12 10 9 / 0.55);
-  --ext-steam-panel-fill: linear-gradient(rgb(21 16 12 / 0.93), rgb(21 16 12 / 0.97));
-  --ext-steam-panel-edge: linear-gradient(
-    135deg,
-    rgb(255 207 107 / 0.7),
-    rgb(255 138 31 / 0.2) 50%,
-    rgb(255 207 107 / 0.5)
-  );
-  --ext-steam-panel-shadow: 0 14px 40px rgb(0 0 0 / 0.45);
+  --ext-panel-fill: #14110e;
+  --ext-panel-glass: linear-gradient(90deg, rgb(26 12 5 / 0.2), #14110e 72%);
+  --ext-panel-top-fill: #2a1408;
+  --ext-panel-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
+  --ext-label: #857a6e;
   --ext-side-panel-shadow: 0 20px 50px rgb(0 0 0 / 0.5);
-  --ext-sold-ring: 0 0 0 4px rgb(255 207 107 / 0.18), 0 0 30px rgb(255 181 71 / 0.35);
   --ext-chip-value: #15100c;
-  --ext-welcome-glow: radial-gradient(60% 60% at 60% 30%, rgb(255 138 31 / 0.2), transparent 70%);
-  --ext-welcome-step-active: linear-gradient(180deg, #1c1612, #15110e);
-  --ext-welcome-step: #120e0b;
-  --ext-welcome-side: #110d0a;
 }
 
-.ext-medallion {
+.ext-mark {
   flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  background: var(--ext-medallion);
-  border: 1px solid var(--ext-medallion-edge);
-  box-shadow: var(--ext-medallion-inset);
-}
-
-.ext-medallion::before {
-  content: '';
-  width: 54%;
-  height: 66%;
-  background: var(--fl-gold-gradient);
-  mask: var(--ext-paisley) center / contain no-repeat;
-}
-
-.ext-wordmark {
-  font: var(--weight-semibold) 16px var(--font-display);
-  letter-spacing: 0.02em;
-  color: var(--fl-cream);
-  line-height: 1.1;
+  display: block;
+  background: var(--ext-mark) center / contain no-repeat;
 }
 
 .ext-eyebrow {
@@ -106,26 +67,29 @@
 }
 
 .ext-chip {
+  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 22px;
   padding: 0 9px;
   border-radius: var(--radius-pill);
-  background: var(--ext-chip-fill);
-  border: 1px solid var(--ext-glass-16);
-  font: var(--weight-bold) var(--text-11) var(--font-body);
+  background: var(--ext-glass-5);
+  border: 1px solid var(--ext-glass-14);
+  font: var(--weight-bold) var(--text-11-5) var(--font-body);
   color: var(--fl-sand-light);
   white-space: nowrap;
 }
 
 .ext-chip[data-tone='mint'] {
+  background: var(--ext-mint-wash-10);
   border-color: var(--ext-mint-edge-35);
   color: var(--fl-positive);
 }
 
 .ext-chip[data-tone='gold'] {
-  border-color: var(--ext-gold-edge-45);
+  background: var(--ext-gold-wash-10);
+  border-color: var(--ext-gold-edge-38);
   color: var(--fl-gold-300);
 }
 
@@ -134,16 +98,23 @@
 }
 
 .ext-chip[data-tone='coral'] {
-  border-color: var(--ext-coral-edge-30);
+  background: var(--ext-coral-wash-10);
+  border-color: var(--ext-coral-edge-40);
   color: var(--fl-negative);
 }
 
+.ext-chip[data-tone='violet'] {
+  background: var(--ext-violet-wash-10);
+  border-color: var(--ext-violet-edge-38);
+  color: var(--ext-violet);
+}
+
 .ext-dot {
-  width: 7px;
-  height: 7px;
+  flex: none;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
-  box-shadow: 0 0 8px currentColor;
 }
 
 .ext-icon {
@@ -170,33 +141,19 @@
   color: var(--fl-negative);
 }
 
-.ext-icon[data-icon='star'] {
-  --ext-icon: url('../../assets/icons/star-bold-duotone.svg');
-  color: var(--fl-gold-300);
-}
-
-.ext-icon[data-icon='eye'] {
-  --ext-icon: url('../../assets/icons/eye-bold-duotone.svg');
-  color: var(--fl-gold-300);
-}
-
-.ext-icon[data-icon='bolt'] {
-  --ext-icon: url('../../assets/icons/bolt-bold-duotone.svg');
-  color: var(--fl-gold-300);
-}
-
 .ext-button {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
+  gap: 9px;
   height: 46px;
-  padding: 0 var(--space-4);
+  padding: 0 18px;
   border: 0;
-  border-radius: var(--radius-11);
+  border-radius: var(--radius-13);
   background: var(--fl-gold-gradient);
   color: var(--fl-gold-ink);
-  font: var(--weight-extrabold) var(--text-13-5) var(--font-body);
+  font: var(--weight-extrabold) var(--text-14-5) var(--font-body);
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
@@ -214,6 +171,16 @@
   border: 1px solid var(--ext-glass-16);
   color: var(--fl-cream);
   font: var(--weight-bold) var(--text-13) var(--font-body);
+}
+
+.ext-button[data-kind='outline'] {
+  height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--ext-glass-16);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--fl-cream);
+  font: var(--weight-bold) var(--text-13-5) var(--font-body);
 }
 
 .ext-button:focus-visible,
@@ -321,15 +288,6 @@
   height: 12px;
   background: var(--ext-rarity);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
-}
-
-.ext-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .ext-replace {

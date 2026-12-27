@@ -109,7 +109,24 @@ export type PopupState =
       readonly askSeller: readonly string[];
       /** The sales whose earlier try left no offer: the worker sends them again only on a press. */
       readonly tried: readonly string[];
+      /** The sales whose offer this browser made, after its own checks. */
+      readonly sentHere: readonly string[];
+      /** Whether a page of Steam's is open behind the seller's now, to renew a session that ended. */
+      readonly renewing: boolean;
+      /** This browser, as Floatline names it to the seller: "Chrome on macOS". */
+      readonly browser: string;
     };
+
+/**
+ * What the worker writes in the browser's storage as something changed, which an open page of the extension draws itself
+ * anew for: the connection (in local storage), and what was found of the seller's sales and of Steam (in the session's).
+ */
+export const CHANGED_KEYS = {
+  connection: 'connectionChangedAt',
+  follow: 'followView',
+  steam: 'steamAccount',
+  renewal: 'steamSight',
+} as const;
 
 /** Whether Steam is signed in, in this browser, as the account Floatline knows the seller by. */
 export type SteamAccountState =

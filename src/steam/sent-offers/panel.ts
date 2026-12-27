@@ -7,8 +7,9 @@
  */
 import { ask } from '../../ask.ts';
 import type { CancelTarget } from '../../messages.ts';
-import { medallion } from '../../ui/components.ts';
+import { logo } from '../../ui/components.ts';
 import { h } from '../../ui/dom.ts';
+import { createStage } from '../../ui/redraw.ts';
 import css from '../trade-offer/panel.css?inline';
 import { addBundledFonts, createShadowHost } from '../shadow.ts';
 import { createClickGate, holdSteamButton, watchTrustedClicks } from '../trusted-clicks.ts';
@@ -30,12 +31,8 @@ function box(reference: string, ...children: (HTMLElement | null)[]): HTMLElemen
   return h(
     'section',
     { class: 'panel compact', attrs: { 'aria-label': `Floatline sale ${reference}` } },
-    h(
-      'div',
-      { class: 'panel-top' },
-      medallion(28, 8),
-      h('div', { class: 'panel-title-block' }, ...children),
-    ),
+    logo(20),
+    h('div', {}, ...children),
   );
 }
 
@@ -58,7 +55,7 @@ export function renderCancelBox(
       button = h(
         'button',
         {
-          class: 'ext-button send',
+          class: 'ext-button',
           attrs: { type: 'button', 'data-testid': 'cancel-offer' },
           on: { click: onCancel },
         },
@@ -87,7 +84,7 @@ export function renderCancelBox(
       button = h(
         'button',
         {
-          class: 'ext-button send',
+          class: 'ext-button',
           attrs: { type: 'button', 'data-testid': 'cancel-offer' },
           on: { click: onCancel },
         },
@@ -145,6 +142,7 @@ async function start(): Promise<void> {
       const root = mountIn(offer, `floatline-cancel-${offer.tradeOfferId}`);
       const mount = h('div');
       root.append(mount);
+      const stage = createStage(mount);
       // A cancel is reported only after the seller's own click on this box's button or on
       // Steam's own cancel link of this very offer, held by reference from now on.
       const gate = createClickGate();
@@ -154,7 +152,7 @@ async function start(): Promise<void> {
         });
       }
       const draw = (phase: CancelPhase) => {
-        mount.replaceChildren(
+        stage.draw(() =>
           renderCancelBox(target, phase, (event) => {
             if (!event.isTrusted) return;
             gate.record();

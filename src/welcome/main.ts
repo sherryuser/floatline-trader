@@ -1,17 +1,20 @@
 /** The welcome page: draws the setup from the background worker's state, and keeps it current. */
 import { ask } from '../ask.ts';
+import { CHANGED_KEYS } from '../messages.ts';
 import { readTypedCode } from '../sale/pairing-code.ts';
+import { createStage } from '../ui/redraw.ts';
 import { renderWelcome } from './view.ts';
 import type { WelcomeActions } from './view.ts';
 
 const mount = document.getElementById('welcome');
+const stage = mount === null ? null : createStage(mount);
 let problem: string | null = null;
 let pendingCode: string | null = null;
 let prompt: { readonly connectedTo: string | null } | null = null;
 
 async function load(): Promise<void> {
   const state = await ask({ kind: 'popup' });
-  mount?.replaceChildren(renderWelcome(state, actions, problem, prompt));
+  stage?.draw(() => renderWelcome(state, actions, problem, prompt));
 }
 
 async function exchange(code: string, replace: boolean): Promise<void> {
@@ -53,7 +56,7 @@ const actions: WelcomeActions = {
 };
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && 'connectionChangedAt' in changes) void load();
+  if (area === 'local' && CHANGED_KEYS.connection in changes) void load();
 });
 
 void load();

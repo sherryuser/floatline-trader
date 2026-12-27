@@ -291,13 +291,12 @@ describe('the popup', () => {
     });
   });
 
-  it('shows the API’s answer, the newest sale to send as the alert, and badges the count', async () => {
-    const { service, badges } = await paired();
+  it('shows the API’s answer, and the newest sale to send as the alert', async () => {
+    const { service } = await paired();
     const state = await service.handle({ kind: 'popup' }, extensionPage);
     if (!state.paired) throw new Error('expected paired');
     expect(state.popup?.available).toEqual({ amount: '24917', currency: 'USD' });
     expect(state.alert?.orderId).toBe(STUB_ORDERS.toSend);
-    expect(badges.at(-1)).toBe('1');
     await service.handle({ kind: 'alert_seen', orderId: STUB_ORDERS.toSend }, extensionPage);
     const again = await service.handle({ kind: 'popup' }, extensionPage);
     expect(again.paired && again.alert).toBe(null);

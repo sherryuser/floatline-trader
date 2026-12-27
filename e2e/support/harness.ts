@@ -291,9 +291,8 @@ export async function openPopup(context: BrowserContext, extensionId: string): P
  * Stops the extension's service worker as Chrome stops an idle one, and answers whether it is
  * still stopped. The extension's first run is let finish first: its worker installed and activated
  * (a stop before that discards the worker instead, `test/support/worker-versions.ts`), and the
- * welcome page it opens drawn from the worker's answer, with the popup the page shows as a
- * picture, which asks the worker on its own once the page is drawn. Until both have their answers
- * a stop is undone at once by their question; after, nothing asks.
+ * welcome page it opens drawn from the worker's answer. Until it has that a stop is undone at once by
+ * its question; after, nothing asks.
  */
 export async function stopSettledWorker(context: BrowserContext): Promise<() => boolean> {
   const control = await context.newPage();
@@ -308,7 +307,6 @@ export async function stopSettledWorker(context: BrowserContext): Promise<() => 
   const welcome = context.pages().find(isWelcome);
   if (welcome === undefined) throw new Error('The welcome page closed before it was drawn');
   await welcome.locator('#welcome > main').waitFor();
-  await welcome.frameLocator('.preview iframe').locator('#popup > .popup').waitFor();
   await expect.poll(() => versionToStop(reports)).not.toBeNull();
   const versionId = versionToStop(reports) ?? '';
   const sent = reports.length;

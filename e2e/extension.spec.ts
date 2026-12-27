@@ -16,6 +16,7 @@ import {
   stopSettledWorker,
   test,
 } from './support/harness.ts';
+import { signInAs } from '../test/support/fake-steam.ts';
 
 /** What a script in Steam's page would post to pass for the agent saying Steam sent an offer. */
 function forgeSent(tradeOfferId: string): void {
@@ -101,15 +102,17 @@ test.describe('the extension in a browser', () => {
     context,
     extensionId,
     stub,
+    steam,
   }) => {
+    await signInToSteam(context, steam);
     await pairFromSite(context);
     const popup = await openPopup(context, extensionId);
-    // The newest sale to send shows first, as the sale alert.
-    await expect(popup.getByTestId('sale-alert')).toBeVisible();
+    // The newest sale to send shows first, by itself.
+    await expect(popup.getByTestId('sale-view')).toBeVisible();
     await expect(popup.getByText('$470.88')).toBeVisible();
     await popup.reload();
     await expect(popup.getByTestId('balance')).toHaveText('$249.17');
-    await expect(popup.getByText('Waiting on buyer')).toBeVisible();
+    await expect(popup.getByText('Trades in progress · 4')).toBeVisible();
 
     const calls = stub.requests.filter((request) => request.path.startsWith('/api/v1/extension/'));
     expect(calls.map((request) => `${request.method} ${request.path}`)).toContain(
@@ -153,19 +156,22 @@ test.describe('the extension in a browser', () => {
   }) => {
     await signInToSteam(context, steam);
     const popup = await openPopup(context, extensionId);
+    await popup.getByText('Type a code instead').click();
     const code = popup.getByLabel('Pairing code');
     await code.fill('k7m3-pq2o');
-    await popup.getByRole('button', { name: 'Pair' }).click();
+    await popup.getByRole('button', { name: 'Link' }).click();
     await expect(popup.getByRole('alert')).toHaveText(
       'A code is 8 characters: the digits 2 to 9 and the letters A to Z without I, L and O.',
     );
     await code.fill('ABCD-EFGH');
-    await popup.getByRole('button', { name: 'Pair' }).click();
+    await popup.getByRole('button', { name: 'Link' }).click();
     await expect(popup.getByRole('alert')).toContainText('That code is not valid.');
     await popup.getByLabel('Pairing code').fill('k7m3-pq2w');
     // The offer goes by itself once the popup follows: the pairing is what is looked at here.
-    await popup.getByRole('button', { name: 'Pair' }).click();
-    await expect(popup.getByText('Connected', { exact: true })).toBeVisible();
+    await popup.getByRole('button', { name: 'Link' }).click();
+    await expect(
+      popup.getByText('Same Steam account as Floatline').or(popup.getByTestId('sale-view')),
+    ).toBeVisible();
   });
 
   test('a browser where Steam is signed out uses no code, and says what is needed', async ({
@@ -174,8 +180,9 @@ test.describe('the extension in a browser', () => {
     stub,
   }) => {
     const popup = await openPopup(context, extensionId);
+    await popup.getByText('Type a code instead').click();
     await popup.getByLabel('Pairing code').fill('k7m3-pq2w');
-    await popup.getByRole('button', { name: 'Pair' }).click();
+    await popup.getByRole('button', { name: 'Link' }).click();
     await expect(popup.getByRole('alert')).toContainText('Steam is signed out in this browser.');
     expect(stub.requests).toEqual([]);
     expect(stub.pairingCodes.size).toBe(1);
@@ -190,8 +197,8 @@ test.describe('the extension in a browser', () => {
     expect(stub.tokens.size).toBe(1);
     const popup = await openPopup(context, extensionId);
     await popup.getByTestId('settings-toggle').click();
-    await popup.getByRole('button', { name: 'Disconnect' }).click();
-    await expect(popup.getByText('Pair with Floatline')).toBeVisible();
+    await popup.getByRole('button', { name: 'Unlink' }).click();
+    await expect(popup.getByText('Link your Floatline account')).toBeVisible();
     expect(stub.tokens.size).toBe(0);
     await expect(popup.getByTestId('disconnect-unconfirmed')).toHaveCount(0);
   });
@@ -199,17 +206,19 @@ test.describe('the extension in a browser', () => {
   test('the popup’s instructions are read whole at its width, wrapping rather than cut off', async ({
     context,
     extensionId,
+    steam,
   }) => {
     await pairFromSite(context);
     const popup = await openPopup(context, extensionId);
-    await popup.getByTestId('sale-alert').waitFor();
+    signInAs(steam, '76561202254765732');
+    await signInToSteam(context, steam);
     await popup.reload();
-    await popup.getByTestId('balance').waitFor();
+    await popup.getByTestId('trouble').waitFor();
     for (const text of [
       'Not accepted in time. Cancel the offer.',
-      'Offer sent 23 min ago · confirm it in the Steam Mobile app',
+      'Floatline is linked to Player One, but Steam in this browser uses another account. We can’t send offers for your sales.',
     ]) {
-      const line = popup.locator('.popup-row-sub', { hasText: text });
+      const line = popup.locator('.popup-sale-sub, .popup-card-text', { hasText: text });
       await expect(line).toHaveText(text);
       const clipped = await line.evaluate(
         (element) =>
@@ -277,8 +286,8 @@ test.describe('the extension in a browser', () => {
       expect(found).not.toContain('flxe_');
       expect(found).not.toContain('floatline-extension');
       const popup = await openPopup(again, DEVELOPMENT_EXTENSION_ID);
-      await expect(popup.getByText('Connected')).toBeVisible();
-      await expect(popup.getByText('Pair with Floatline')).toHaveCount(0);
+      await expect(popup.locator('.popup')).not.toHaveAttribute('data-view', 'linking');
+      await expect(popup.getByText('Link your Floatline account')).toHaveCount(0);
     } finally {
       await again.close();
     }
@@ -307,7 +316,7 @@ test.describe('the extension in a browser', () => {
     stub,
   }) => {
     const popup = await openPopup(context, extensionId);
-    await expect(popup.getByText('Pair with Floatline')).toBeVisible();
+    await expect(popup.getByText('Link your Floatline account')).toBeVisible();
     expect(stub.requests).toEqual([]);
   });
 

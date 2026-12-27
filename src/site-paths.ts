@@ -12,6 +12,8 @@ export const SITE_PATHS = {
    * Trading setup.
    */
   accountPairing: '/account/trading-setup',
+  /** The seller's sales and payouts, and everything else that moved their balance. */
+  transactions: '/transactions',
   /** What Floatline keeps, for whoever wants more than the words beside a pairing code's field. */
   privacy: '/privacy',
 } as const;

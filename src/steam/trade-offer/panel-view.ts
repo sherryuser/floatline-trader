@@ -2,7 +2,7 @@
 import type { ExtensionSaleToSend } from '../../contract.ts';
 import { checkOffer, CHECK_ORDER } from '../../sale/checks.ts';
 import type { CheckId, CheckOutcome, TradeOfferObservation } from '../../sale/checks.ts';
-import { chip, icon, medallion } from '../../ui/components.ts';
+import { chip, dot, icon, logo } from '../../ui/components.ts';
 import { h } from '../../ui/dom.ts';
 import { formatCountdown, formatFloat, formatMoney } from '../../ui/format.ts';
 
@@ -43,52 +43,36 @@ export type PanelPhase =
   /** The page said an offer was sent, but not after the seller's own click: nothing reported. */
   | { readonly phase: 'unconfirmed_send' };
 
-const PASS_LABELS: Readonly<Record<CheckId, string>> = {
-  partner: 'Buyer matches trade link',
-  item: 'Item matches listing',
-  nothing_else: 'No extra items added',
-  message: 'Message tagged',
-  no_hold: 'No trade hold',
-};
-
-function passDetail(
-  id: CheckId,
-  sale: ExtensionSaleToSend,
-  seen: TradeOfferObservation,
-): string | null {
+/** What each check found, where it passed. */
+function passed(id: CheckId, sale: ExtensionSaleToSend, seen: TradeOfferObservation): string {
+  const { reference, float, payout } = sale.sale;
   switch (id) {
     case 'partner':
-      return seen.partnerName;
+      return seen.partnerName === null
+        ? 'The buyer, from their trade link'
+        : `Buyer ${seen.partnerName}, from their trade link`;
     case 'item':
-      return sale.sale.float === null ? null : `float ${formatFloat(sale.sale.float, 6)}`;
-    case 'message':
-      return sale.sale.reference;
+      return float === null ? 'The sold skin' : `The sold skin, float ${formatFloat(float, 6)}`;
     case 'nothing_else':
+      return `Nothing else. You get ${formatMoney(payout)} on Floatline`;
+    case 'message':
+      return `Message tagged ${reference}`;
     case 'no_hold':
-      return null;
+      return 'No trade hold';
   }
 }
 
-function checkChip(
+function checkLine(
   outcome: CheckOutcome,
   sale: ExtensionSaleToSend,
   seen: TradeOfferObservation,
 ): HTMLElement {
-  if (outcome.state === 'fail') {
-    return h(
-      'span',
-      { class: 'check', attrs: { 'data-check': outcome.id, 'data-state': 'fail' } },
-      icon('danger', 14),
-      outcome.why,
-    );
-  }
-  const detail = passDetail(outcome.id, sale, seen);
+  const fails = outcome.state === 'fail';
   return h(
-    'span',
-    { class: 'check', attrs: { 'data-check': outcome.id, 'data-state': 'pass' } },
-    icon('check', 14),
-    PASS_LABELS[outcome.id],
-    detail === null ? null : h('span', { class: 'check-detail' }, detail),
+    'li',
+    { class: 'check', attrs: { 'data-check': outcome.id, 'data-state': outcome.state } },
+    icon(fails ? 'danger' : 'check', 16),
+    h('span', {}, fails ? outcome.why : passed(outcome.id, sale, seen)),
   );
 }
 
@@ -137,23 +121,30 @@ function confirmText(confirmation: 'mobile' | 'email' | 'none'): string {
   }
 }
 
-function panelTop(sale: ExtensionSaleToSend, sub: string, side: HTMLElement): HTMLElement {
+/** The panel in its two parts: what the sale is and how its offer stands, and what is left to do at its side. */
+function panel(
+  sale: ExtensionSaleToSend,
+  phase: PanelPhase['phase'],
+  main: readonly (HTMLElement | null)[],
+  side: readonly (HTMLElement | null)[],
+): HTMLElement {
+  const title = `Floatline sale ${sale.sale.reference}`;
   return h(
-    'div',
-    { class: 'panel-top' },
-    medallion(32, 9),
+    'section',
+    { class: 'panel', attrs: { 'aria-label': title, 'data-phase': phase } },
     h(
       'div',
-      { class: 'panel-title-block' },
+      { class: 'panel-main' },
       h(
         'div',
-        { class: 'panel-title-line' },
-        h('span', { class: 'panel-title' }, `Floatline sale ${sale.sale.reference}`),
-        chip('muted', 'Added by the Floatline extension'),
+        { class: 'panel-top' },
+        logo(20),
+        h('span', { class: 'panel-title' }, title),
+        chip('mint', dot(), 'Built by Floatline'),
       ),
-      h('div', { class: 'panel-sub' }, sub),
+      ...main,
     ),
-    side,
+    h('div', { class: 'panel-side' }, ...side),
   );
 }
 
@@ -162,24 +153,20 @@ const SENT_OFFERS_URL = 'https://steamcommunity.com/my/tradeoffers/sent/';
 
 /** In place of the panel, when an offer for the sale may be out already: why, and where to look. */
 export function renderHeldPanel(sale: ExtensionSaleToSend, why: string): HTMLElement {
-  return h(
-    'section',
-    {
-      class: 'panel',
-      attrs: { 'aria-label': `Floatline sale ${sale.sale.reference}`, 'data-phase': 'held' },
-    },
-    panelTop(
-      sale,
-      why,
+  return panel(
+    sale,
+    'held',
+    [h('p', { class: 'panel-words' }, why)],
+    [
       h(
         'a',
         {
           class: 'ext-button',
-          attrs: { 'data-kind': 'ghost', 'data-testid': 'panel-offers', href: SENT_OFFERS_URL },
+          attrs: { 'data-kind': 'outline', 'data-testid': 'panel-offers', href: SENT_OFFERS_URL },
         },
         'Open offers',
       ),
-    ),
+    ],
   );
 }
 
@@ -221,9 +208,9 @@ export function renderTradePanel(
     observation === null || done
       ? null
       : h(
-          'div',
+          'ul',
           { class: 'checks' },
-          ...outcomes.map((outcome) => checkChip(outcome, sale, observation)),
+          ...outcomes.map((outcome) => checkLine(outcome, sale, observation)),
         );
 
   const sendButton = done
@@ -231,13 +218,16 @@ export function renderTradePanel(
     : h(
         'button',
         {
-          class: 'ext-button send',
-          attrs: { type: 'button', 'data-testid': 'panel-send' },
+          class: 'ext-button',
+          attrs: {
+            type: 'button',
+            'data-testid': 'panel-send',
+            ...(allPass ? {} : { disabled: '' }),
+          },
           on: { click: onSend },
         },
         'Send offer',
       );
-  if (sendButton !== null && !allPass) sendButton.disabled = true;
 
   let message: HTMLElement | null = null;
   switch (state.phase) {
@@ -294,32 +284,35 @@ export function renderTradePanel(
       break;
   }
 
-  return h(
-    'section',
-    {
-      class: 'panel',
-      attrs: { 'aria-label': `Floatline sale ${reference}`, 'data-phase': state.phase },
-    },
-    panelTop(
-      sale,
-      `Send this offer to finish the sale. You get ${formatMoney(sale.sale.payout)} ${sale.sale.followedOnSteam === true ? 'after Steam’s protection' : 'once Floatline sees the item tradable at the buyer'}.`,
-      h(
-        'span',
-        { class: 'panel-time' },
-        h('span', { class: 'ext-eyebrow' }, 'Time left'),
-        h(
-          'span',
-          { class: 'panel-countdown', attrs: { 'data-countdown': sale.sendBy } },
-          formatCountdown(new Date(sale.sendBy), now),
-        ),
-      ),
-    ),
-    h(
-      'div',
-      { class: 'panel-checks-row' },
-      checks,
-      sendButton === null ? null : h('span', { class: 'panel-send' }, sendButton),
-    ),
-    message,
+  return panel(
+    sale,
+    state.phase,
+    [
+      checks ??
+        (message === null ? h('p', { class: 'panel-words' }, 'Preparing the offer…') : null),
+      message,
+    ],
+    sendButton === null
+      ? []
+      : [
+          h('span', { class: 'panel-eyebrow' }, 'Send within'),
+          h(
+            'span',
+            { class: 'panel-countdown', attrs: { 'data-countdown': sale.sendBy } },
+            formatCountdown(new Date(sale.sendBy), now),
+          ),
+          h(
+            'span',
+            { class: 'panel-hint' },
+            ...(allPass
+              ? [
+                  'All checks passed. Press ',
+                  h('b', {}, 'Send offer'),
+                  ', then confirm it in the Steam app.',
+                ]
+              : ['Send opens once every check passes.']),
+          ),
+          sendButton,
+        ],
   );
 }

@@ -5,8 +5,10 @@ import {
   formatCountdown,
   formatDeduction,
   formatFloat,
+  formatHoursLeft,
   formatMoney,
   formatRate,
+  formatSpan,
   nameParts,
   sumMoney,
 } from '../src/ui/format.ts';
@@ -38,7 +40,9 @@ describe('times', () => {
 
   it('count down to a deadline, and stop at zero', () => {
     expect(formatCountdown(new Date('2026-11-20T23:42:08Z'), now)).toBe('11:42:08');
-    expect(formatCountdown(new Date('2026-11-20T11:00:00Z'), now)).toBe('00:00:00');
+    expect(formatCountdown(new Date('2026-11-20T11:00:00Z'), now)).toBe('0:00:00');
+    expect(formatCountdown(new Date('2026-11-20T15:12:40Z'), now)).toBe('3:12:40');
+    expect(formatHoursLeft(new Date('2026-11-20T23:42:08Z'), now)).toBe('11:42');
   });
 
   it('say how long ago', () => {
@@ -46,6 +50,7 @@ describe('times', () => {
     expect(formatAgo(new Date('2026-11-20T11:59:30Z'), now)).toBe('just now');
     expect(formatAgo(new Date('2026-11-20T09:00:00Z'), now)).toBe('3 h ago');
     expect(formatAgo(new Date('2026-11-18T12:00:00Z'), now)).toBe('2 days ago');
+    expect(formatSpan(new Date('2026-11-20T11:59:52Z'), now)).toBe('8 s');
   });
 });
 
