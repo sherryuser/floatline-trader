@@ -24,9 +24,12 @@ Everything it reads and sends is listed here, with the file to check it in.
 3. **You confirm it** in the Steam Mobile app, or from Steam's email if your account has no app. Check the item and
    who it goes to. The extension cannot confirm for you.
 4. **It follows the offer** and the trade on Steam. The popup shows where each sale stands, and the toolbar's badge
-   how many offers wait for you to send or confirm, or a red mark when something stands in the way of them all.
+   how many offers are still to be sent or confirmed, or a red mark when Steam or your trading setup needs you.
 
-What stands in the popup with "Soon" on it is not built yet.
+You can pause the sending for an hour, in the popup's settings: the toolbar's button is gray meanwhile. A Send you press
+yourself still goes, and so does the offer of a sale whose time would run out within half an hour of the pause's end.
+
+What has "Soon" on it, in the popup and on the welcome page, is not built yet.
 
 On your own Steam inventory it also shows each item's float and Floatline price. You can switch that
 off.
@@ -44,7 +47,7 @@ The manifest is made by [`src/manifest.ts`](src/manifest.ts).
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `storage`                                                     | Your settings, what it last saw of your sales, and what it sent for each                                                                                                |
 | `alarms`                                                      | To look at your sales while the browser is open: twice a minute, or once before Chrome 120                                                                              |
-| `notifications`                                               | To tell you of a sale, of an offer to confirm, of one the buyer accepted, of one that did not go and of one it canceled                                                 |
+| `notifications`                                               | To tell you of a sale, of an offer to confirm, of one the buyer accepted, of one that did not go, of one it canceled, of a payout, and that your listings are hidden    |
 | `cookies`                                                     | To read two cookies of steamcommunity.com: your sign-in and its session id. None are changed                                                                            |
 | `declarativeNetRequestWithHostAccess`                         | To set the two headers Steam asks for on the extension's own send and cancel requests                                                                                   |
 | Floatline's API                                               | To read your sales, to report their offers and, while Floatline asks for one, to send the token described below                                                         |
@@ -117,8 +120,9 @@ says the extension's version, and once you are connected carries its own token.
 | While Floatline asks     | The access token above. If Steam is signed in as somebody else: that it is, not who                                                                                   |
 | You disconnect           | Nothing: it ends the extension's token                                                                                                                                |
 
-It also reads from Floatline: your balance, your sales and how many listings you have for sale, for the popup, the sale to send with the buyer's trade
-link, and prices for your inventory.
+It also reads from Floatline: your balance, your sales (the open ones, and those paid within three days) and how many
+listings you have for sale, for the popup, the toolbar's badge and the notifications; the sale to send, with the buyer's
+trade link; and prices for your inventory.
 
 **To Steam** ([`src/background/steam/web.ts`](src/background/steam/web.ts)): reads of your sent offers, your
 trade history, the buyer's offer page and, when the cookies do not give your session, or Steam does not take the
@@ -209,7 +213,7 @@ Found a problem? [SECURITY.md](SECURITY.md) says how to report it privately.
 ## License
 
 [MIT](LICENSE), for the code. **The Floatline name and mark are not under it** (`assets/mark.svg`,
-`assets/mark-small.svg`, `assets/app-icon.svg` and the toolbar's icons), and no right to use them is given. Nor are these
+`assets/mark-small.svg`, `assets/mark-small-paused.svg`, `assets/app-icon.svg` and the toolbar's icons), and no right to use them is given. Nor are these
 parts, made by others:
 
 - Zod, which checks what the extension is sent, is built into the package: MIT.

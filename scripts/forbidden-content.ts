@@ -64,7 +64,7 @@ const FONT_NAME = /\.(?:woff2?|ttf|otf|ttc|eot)$/i;
 /** How a font file begins: WOFF2, WOFF, OpenType, TrueType and a collection. */
 const FONT_STARTS = ['wOF2', 'wOFF', 'OTTO', '\u0000\u0001\u0000\u0000', 'true', 'ttcf'];
 /** The only other files that are not text: the toolbar's icons. */
-const PICTURES = /^assets\/icons-toolbar\/icon-\d+\.png$/;
+const PICTURES = /^assets\/icons-toolbar\/icon-(?:paused-)?\d+\.png$/;
 
 /** Where an address of this machine belongs: the development build's defaults, and tests. */
 const DEVELOPMENT_ADDRESSES =

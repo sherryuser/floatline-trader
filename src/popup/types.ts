@@ -55,6 +55,8 @@ export interface PopupActions {
   readonly replace: () => void;
   readonly keep: () => void;
   readonly disconnect: () => void;
+  /** Pauses the sending for an hour, or ends the pause. */
+  readonly pause: (on: boolean) => void;
   readonly saveSettings: (settings: Settings) => void;
   /** Steam's own page, where an ended session is renewed. */
   readonly openSteam: () => void;

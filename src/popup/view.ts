@@ -3,6 +3,7 @@
  * following them on Steam found, one sale step by step, what stands in the way of them, the settings, and linking
  * when the extension is not linked. Drawing only: every action is a callback.
  */
+import type { SellerSale } from '../contract.ts';
 import type { PopupState } from '../messages.ts';
 import { isSignIn, troubleOf } from '../sale/trouble.ts';
 import { icon } from '../ui/components.ts';
@@ -82,16 +83,20 @@ function drawnOf(state: Paired, view: View, drawing: Drawing): Drawn {
   const answers = state.steam === 'found';
   return {
     name: 'overview',
-    status: needsPress(state, popup.sales)
-      ? { tone: 'coral', label: 'Action needed' }
-      : answers
-        ? { tone: 'mint', label: 'Active' }
-        : { tone: 'gold', label: 'Reconnecting' },
+    status: overviewStatus(state, popup.sales),
     body: overview(state, popup, drawing),
     foot: answers
       ? footer('mint', drawing, 'This browser sends · checked ', ...checkedAgo(drawing))
       : footer('gold', drawing, 'Checked Steam ', ...checkedAgo(drawing)),
   };
+}
+
+function overviewStatus(state: Paired, sales: readonly SellerSale[]): Status {
+  if (needsPress(state, sales)) return { tone: 'coral', label: 'Action needed' };
+  if (state.pausedUntil !== null) return { tone: 'neutral', label: 'Paused' };
+  return state.steam === 'found'
+    ? { tone: 'mint', label: 'Active' }
+    : { tone: 'gold', label: 'Reconnecting' };
 }
 
 function noticeStrip({ tone, message, fallback }: Notice, actions: PopupActions): HTMLElement {

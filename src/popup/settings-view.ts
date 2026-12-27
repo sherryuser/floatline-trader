@@ -2,6 +2,7 @@
 import type { PopupState, Settings } from '../messages.ts';
 import { chip, switchControl } from '../ui/components.ts';
 import { h } from '../ui/dom.ts';
+import { formatTime } from '../ui/format.ts';
 import { avatar, button, eyebrow, lockLine, soon, textButton } from './parts.ts';
 import type { PopupActions } from './types.ts';
 
@@ -61,9 +62,15 @@ export function settingsView(
         actions.saveSettings(current);
       }),
     );
-  const pause = button('small', 'Pause sending for 1 hour · Soon', () => undefined, {
-    disabled: true,
-  });
+  const paused = state.paired ? state.pausedUntil : null;
+  const pause = button(
+    'small',
+    paused === null ? 'Pause sending for 1 hour' : 'Resume sending',
+    () => {
+      actions.pause(paused === null);
+    },
+    { testId: 'pause', disabled: !state.paired },
+  );
   pause.classList.add('popup-pause');
   const seller = state.paired ? (state.popup?.seller ?? null) : null;
   return h(
@@ -77,7 +84,9 @@ export function settingsView(
         h(
           'p',
           { class: 'popup-section-text' },
-          'Sent the moment a skin sells. You confirm each in the Steam app.',
+          paused === null
+            ? 'Sent within a minute of a sale. You confirm each in the Steam app.'
+            : `Paused until ${formatTime(new Date(paused))}. You can still send each yourself.`,
         ),
         row(
           'Keep running in the background',
@@ -94,12 +103,21 @@ export function settingsView(
       ),
       section(
         'Notifications',
-        toggle('A skin sold', null, current.notifyItemSold, (value) => ({ notifyItemSold: value })),
-        row('Offer to confirm in the Steam app', null, always()),
-        toggle('Buyer accepted', null, current.notifyBuyerAccepted, (value) => ({
+        toggle('A skin sold', 'With the offer we’re sending', current.notifyItemSold, (value) => ({
+          notifyItemSold: value,
+        })),
+        toggle(
+          'Offer to confirm in the Steam app',
+          'With the time you have',
+          current.notifyToConfirm,
+          (value) => ({ notifyToConfirm: value }),
+        ),
+        toggle('Buyer accepted', 'And when it pays', current.notifyBuyerAccepted, (value) => ({
           notifyBuyerAccepted: value,
         })),
-        row('Paid to your balance', 'One alert per payout', soon()),
+        toggle('Paid to your balance', 'One alert per payout', current.notifyPaid, (value) => ({
+          notifyPaid: value,
+        })),
       ),
       section(
         'On Steam pages',

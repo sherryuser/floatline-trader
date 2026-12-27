@@ -148,7 +148,7 @@ function waitingStrip(sales: readonly SellerSale[], now: Date): HTMLElement | nu
         ? '1 sale is waiting. Send it within '
         : `${String(deadlines.length)} sales are waiting. Send the first within `,
       countdown(first, now),
-      ' or it’s canceled with a strike.',
+      ' or it’s canceled, and can cost you a strike.',
     ),
   );
 }

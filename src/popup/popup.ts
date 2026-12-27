@@ -2,7 +2,7 @@
 import { ask } from '../ask.ts';
 import { readTypedCode } from '../sale/pairing-code.ts';
 import { CHANGED_KEYS } from '../messages.ts';
-import type { CancelOutcome, PopupState, Request, SendOutcome } from '../messages.ts';
+import type { CancelOutcome, PopupState, Request, Responses, SendOutcome } from '../messages.ts';
 import { troubleOf } from '../sale/trouble.ts';
 import { SITE_PATHS, siteUrl } from '../site-paths.ts';
 import { tickCountdowns } from '../ui/components.ts';
@@ -18,7 +18,8 @@ export type PopupAddition = (redraw: () => void) => {
   readonly element: (state: PopupState | null) => HTMLElement | null;
 };
 
-/** What the worker finds while the popup is open, kept in the session's storage. */
+/** What changes while the popup is open: kept for good, and what the worker finds, kept in the session's storage. */
+const KEPT = [CHANGED_KEYS.connection, CHANGED_KEYS.pause];
 const FOUND = [CHANGED_KEYS.follow, CHANGED_KEYS.steam, CHANGED_KEYS.renewal];
 
 const mount = document.getElementById('popup');
@@ -159,6 +160,28 @@ function cancelNotice(outcome: CancelOutcome): Notice {
   }
 }
 
+const NO_ANSWER: Notice = {
+  tone: 'problem',
+  message: 'The extension did not finish. See below where this sale stands.',
+  fallback: null,
+};
+
+/** One press, one request: the button stays off until the worker answers, or the browser has stopped it. */
+async function pressed<R extends Extract<Request, { kind: 'send_offer' | 'cancel_offer' }>>(
+  request: R,
+  say: (outcome: Responses[R['kind']]) => Notice,
+): Promise<void> {
+  const { orderId } = request;
+  if (busy.has(orderId)) return;
+  busy.add(orderId);
+  notice = null;
+  draw();
+  const said = await ask(request).then(say, () => NO_ANSWER);
+  busy.delete(orderId);
+  notice = said;
+  await load();
+}
+
 /** Steam's own page for the sale's offer; or, when it may not be opened now, why. */
 function openOnSteam(
   request: Extract<Request, { kind: 'open_sale' } | { kind: 'none_there' }>,
@@ -183,17 +206,10 @@ function openOnSite(path: (typeof SITE_PATHS)[keyof typeof SITE_PATHS]): void {
 
 const actions: PopupActions = {
   sendSale: (orderId) => {
-    // One press, one send: the button stays off until the worker answers.
-    if (busy.has(orderId)) return;
-    busy.add(orderId);
-    notice = null;
-    draw();
-    void ask({ kind: 'send_offer', orderId }).then(async (outcome) => {
-      busy.delete(orderId);
-      notice = sentNotice(orderId, outcome);
+    void pressed({ kind: 'send_offer', orderId }, (outcome) => {
       // Sent, its steps tick off here; not sent, the overview says what stands in the way.
       if (outcome.state === 'not_sent' && outcome.reason !== 'busy') view = 'overview';
-      await load();
+      return sentNotice(orderId, outcome);
     });
   },
   openSale: (orderId) => {
@@ -203,15 +219,7 @@ const actions: PopupActions = {
     openOnSteam({ kind: 'none_there', orderId });
   },
   cancelSale: (orderId) => {
-    if (busy.has(orderId)) return;
-    busy.add(orderId);
-    notice = null;
-    draw();
-    void ask({ kind: 'cancel_offer', orderId }).then(async (outcome) => {
-      busy.delete(orderId);
-      notice = cancelNotice(outcome);
-      await load();
-    });
+    void pressed({ kind: 'cancel_offer', orderId }, cancelNotice);
   },
   openSite: () => {
     openOnSite(SITE_PATHS.home);
@@ -258,6 +266,9 @@ const actions: PopupActions = {
       await load();
     });
   },
+  pause: (on) => {
+    void ask({ kind: 'pause', on }).then(load);
+  },
   saveSettings: (settings) => {
     void ask({ kind: 'settings', settings });
     if (state !== null) state = { ...state, settings };
@@ -278,8 +289,9 @@ export function startPopup(add: PopupAddition | null): void {
   }, 1000);
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    // Linked from the site while the popup is open; or the worker sent an offer, saw a step on Steam, or lost Steam.
-    const keys = area === 'local' ? [CHANGED_KEYS.connection] : area === 'session' ? FOUND : [];
+    // Linked from the site while the popup is open; a pause that ended; or the worker sent an offer, saw a step on Steam, or
+    // lost Steam.
+    const keys = area === 'local' ? KEPT : area === 'session' ? FOUND : [];
     if (keys.some((key) => key in changes)) void load();
   });
 

@@ -7,12 +7,13 @@ import type { Locator, Page } from '@playwright/test';
 import { STUB_ORDERS, STUB_TRADE_URL } from '../src/api/stub.ts';
 import { expect, openPopup, pairFromSite, signInToSteam, test } from './support/harness.ts';
 
-/** Puts the mouse down on it and leaves it there. */
+/**
+ * Puts the mouse down on it and leaves it there. Hovering brings it into view first, and fails where something else lies over
+ * it: in a computer's wider font the rows are taller, and the popup's last button is under its foot.
+ */
 async function press(page: Page, button: Locator): Promise<void> {
   await expect(button).toBeEnabled();
-  const box = await button.boundingBox();
-  if (box === null) throw new Error('It is not on the page');
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await button.hover();
   await page.mouse.down();
 }
 
@@ -127,4 +128,37 @@ test('the panel on Steam’s offer page drawn anew keeps Send offer, and a press
   await page.mouse.up();
   await expect(panel.getByText(/Offer sent and reported to Floatline/)).toBeVisible();
   expect(scene.steamPosts).toEqual(['/tradeoffer/new/send']);
+});
+
+test('a press whose end a script of Steam’s page keeps to itself does not leave the panel as it was', async ({
+  context,
+  scene,
+}) => {
+  await pairFromSite(context);
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    for (const name of ['pointerup', 'mouseup', 'click']) {
+      const keep = (event: Event) => {
+        if (Reflect.get(window, 'keepsPresses') === true) event.stopImmediatePropagation();
+      };
+      window.addEventListener(name, keep, true);
+    }
+  });
+  await page.goto(STUB_TRADE_URL);
+  const panel = page.locator('#floatline-trade-offer-panel');
+  const send = panel.getByTestId('panel-send');
+  await expect(send).toBeEnabled();
+  await page.evaluate(() => Reflect.set(window, 'keepsPresses', true));
+  await press(page, send);
+  await page.mouse.up();
+  await page.evaluate(() => {
+    const field = document.getElementById('trade_offer_note');
+    if (field instanceof HTMLTextAreaElement) field.value = 'something else';
+  });
+  // It says that the message is another now, a few seconds late.
+  await expect(panel.locator('[data-check="message"]')).toHaveAttribute('data-state', 'fail', {
+    timeout: 10_000,
+  });
+  await expect(send).toBeDisabled();
+  expect(scene.steamPosts).toEqual([]);
 });

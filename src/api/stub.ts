@@ -508,6 +508,7 @@ export function createStubWorld(now: Date, extensionId: string): StubWorld {
       pending: usd(91_340),
       paid: usd(120_000),
       liveListings: 6,
+      paidLately: [],
       steam: null,
       sales,
     },

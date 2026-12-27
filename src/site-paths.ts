@@ -18,6 +18,11 @@ export const SITE_PATHS = {
   privacy: '/privacy',
 } as const;
 
+/** One of the seller's sales on the site, with its steps. */
+export function saleUrl(siteOrigin: string, reference: string): string {
+  return `${siteUrl(siteOrigin, SITE_PATHS.list)}?sale=${encodeURIComponent(reference)}`;
+}
+
 export function siteUrl(
   siteOrigin: string,
   path: (typeof SITE_PATHS)[keyof typeof SITE_PATHS],

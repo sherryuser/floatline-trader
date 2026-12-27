@@ -217,7 +217,7 @@ export function renderWelcome(
             3,
             'Offers go out by themselves',
             words(
-              'As soon as an item sells. Confirm each one in the Steam app: check the item and who it goes to.',
+              'Within a minute of a sale. Confirm each one in the Steam app: check the item and who it goes to.',
             ),
             words(
               'Keep this browser open to sell. No daily sign-in: once a day a Steam page may open behind your tab and close by itself.',
@@ -280,7 +280,7 @@ export function renderWelcome(
           { class: 'sure-list' },
           sure('lock', 'No Steam password or API key'),
           sure('check', 'Acts only for your Floatline sales'),
-          sure('check', 'Remove it any time'),
+          sure('check', 'Pause or remove it any time'),
         ),
       ),
     ),

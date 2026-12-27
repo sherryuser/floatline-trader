@@ -17,6 +17,7 @@ import {
   STUB_TRADE_URL,
 } from '../src/api/stub.ts';
 import type { StubWorld } from '../src/api/stub.ts';
+import type { BrowserNotice } from '../src/background/notices.ts';
 import { COOKIE_LOOK_GAP_MS, createService, LOOK_GAP_MS } from '../src/background/service.ts';
 import { sendAnswerToSite } from '../src/background/site-pairing.ts';
 import type { Platform, Sender } from '../src/background/service.ts';
@@ -25,6 +26,7 @@ import type { SteamAccess } from '../src/background/trading.ts';
 import { readOffer, readSignInCookies, readTrade } from '../src/background/steam/answers.ts';
 import { DEVELOPMENT_EXTENSION_ID } from '../src/manifest.ts';
 import { rulesOfferOut } from '../src/sale/send-answer.ts';
+import { formatDateTime, formatTime } from '../src/ui/format.ts';
 import {
   createFakeSteam,
   endSession,
@@ -56,6 +58,8 @@ interface Setup {
   readonly behind?: number;
   /** The worker's waits end as the test's own clock passes them (`pass`), and not by the browser's. */
   readonly ownWaits?: boolean;
+  /** The browser shows none of the worker's alerts. */
+  readonly refusesAlerts?: boolean;
 }
 
 function setup(options: Setup = {}) {
@@ -64,7 +68,7 @@ function setup(options: Setup = {}) {
   const local = options.local ?? new Map<string, unknown>();
   const session = options.session ?? new Map<string, unknown>();
   const secrets = new Map<string, string>();
-  const notifications: { id: string; title: string; message: string }[] = [];
+  const notifications: BrowserNotice[] = [];
   const badges: string[] = [];
   const tabs: string[] = [];
   /** Everything written anywhere, as text, to look for secrets in. */
@@ -102,8 +106,9 @@ function setup(options: Setup = {}) {
     },
     openTabBehind: () => Promise.resolve(options.behind ?? null),
     closeTabBehind: () => Promise.resolve(),
-    notify: (id, title, message) => {
-      notifications.push({ id, title, message });
+    notify: (notice) => {
+      if (options.refusesAlerts === true) return Promise.reject(new Error('No alerts here'));
+      notifications.push(notice);
       return Promise.resolve();
     },
     setBadge: (text, title, tone) => {
@@ -122,12 +127,21 @@ function setup(options: Setup = {}) {
         ? Promise.resolve(readSignInCookies(`${STUB_SELLER_STEAM_ID}%7C%7C`, null))
         : asked.cookies(),
   };
-  const clock = () => new Date(now.getTime() + (options.clockAheadMinutes ?? 0) * 60_000);
-  const floatline = { reachable: true };
+  let clockAhead = options.clockAheadMinutes ?? 0;
+  const clock = () => new Date(now.getTime() + clockAhead * 60_000);
+  /** `holds`: what is asked now is answered as things are now, once this is done. */
+  const floatline: { reachable: boolean; holds: Promise<void> | null } = {
+    reachable: true,
+    holds: null,
+  };
   const answered = stubFetch(world);
-  const api = createHttpApi(API, (input, init) =>
-    floatline.reachable ? answered(input, init) : Promise.reject(new TypeError('Failed to fetch')),
-  );
+  const api = createHttpApi(API, async (input, init) => {
+    if (!floatline.reachable) throw new TypeError('Failed to fetch');
+    const { holds } = floatline;
+    const answer = await answered(input, init);
+    await holds;
+    return answer;
+  });
   const waiting: { readonly until: number; readonly wake: () => void }[] = [];
   const wait = (ms: number) =>
     new Promise<void>((wake) => {
@@ -158,6 +172,10 @@ function setup(options: Setup = {}) {
     pairing,
     service,
     advance,
+    /** Somebody sets this machine's clock: so many minutes ahead of Steam's, or behind it. */
+    setClock: (minutesAhead: number) => {
+      clockAhead = minutesAhead;
+    },
     /** The browser stops the worker, and wakes another: what the first waited for never comes. */
     restarted: () => {
       waiting.length = 0;
@@ -450,7 +468,13 @@ describe('sending', () => {
         },
       },
     ]);
-    expect(notifications.map((item) => item.title)).toContain('Confirm in the Steam Mobile app');
+    const until = formatDateTime(new Date(NOW.getTime() + 11.7 * 3_600_000));
+    expect(notifications).toContainEqual({
+      id: 'confirm:FL-7K2M9Q',
+      title: 'Confirm the offer in the Steam app',
+      message: `Offer #7300000100 for Bayonet | Tiger Tooth (Factory New). Confirm by ${until}.`,
+      button: 'View sale',
+    });
     // Followed at once after: the new offer is reported as an observation.
     expect(world.observations.at(-1)?.offers.map((offer) => offer.tradeOfferId)).toContain(
       '7300000100',
@@ -721,9 +745,12 @@ describe('an offer goes out by itself', () => {
     await service.follow();
     expect(sends(steam)).toBe(1);
     const state = await service.handle({ kind: 'popup' }, page);
+    // The two switches that came after these were stored are on, as they are for a new seller.
     expect(state.settings).toEqual({
       notifyItemSold: false,
+      notifyToConfirm: true,
       notifyBuyerAccepted: true,
+      notifyPaid: true,
       inventoryOverlay: false,
     });
   });
@@ -928,7 +955,7 @@ describe('an offer goes out by itself', () => {
     await first.service.follow();
     expect(sends(steam)).toBe(1);
     const told = first.notifications.filter((item) => item.title === 'Offer not sent');
-    expect(told.map((item) => item.id)).toEqual([`not-sent:${STUB_ORDERS.toSend}`]);
+    expect(told.map((item) => item.id)).toEqual(['not-sent:FL-7K2M9Q']);
     expect(told[0]?.message).toContain('You have sent too many trade offers');
 
     // The browser is closed and opened: what its session held is gone, what was tried is not.
@@ -950,6 +977,404 @@ describe('an offer goes out by itself', () => {
     );
     expect(pressed.state).toBe('sent');
     expect(sends(steam)).toBe(2);
+  });
+});
+
+describe('a press while the worker is at that offer by itself', () => {
+  const orderId = STUB_ORDERS.toSend;
+
+  /** The worker's own send has reached Steam, which holds its answer until it is let go. */
+  async function atWork(send: FakeSteamWorld['send'] = 'ok', options: Setup = {}) {
+    const steam = createFakeSteam(NOW);
+    steam.send = send;
+    const context = await paired({ steam, ...options });
+    let letGo: () => void = () => undefined;
+    steam.holdSend = new Promise((resolve) => {
+      letGo = resolve;
+    });
+    const follow = context.service.follow();
+    await expect.poll(() => sends(steam)).toBe(1);
+    return { ...context, steam, follow, letGo };
+  }
+
+  it('waits, and what came of the worker’s send is its answer, for each who pressed: one request', async () => {
+    const { service, steam, follow, letGo } = await atWork();
+    const presses = [
+      service.handle({ kind: 'send_offer', orderId }, page),
+      service.handle({ kind: 'send_offer', orderId }, site),
+    ];
+    await worked();
+    letGo();
+    for (const pressed of presses) {
+      expect(await pressed).toMatchObject({ state: 'sent', tradeOfferId: '7300000100' });
+    }
+    await follow;
+    expect(sends(steam)).toBe(1);
+  });
+
+  it('asks Steam for no other where the worker’s own came to nothing or to nobody knows what', async () => {
+    for (const [send, reason] of [
+      ['refuse', 'steam_refused'],
+      ['lose', 'steam_unknown'],
+    ] as const) {
+      const { service, steam, follow, letGo } = await atWork(send);
+      const pressed = service.handle({ kind: 'send_offer', orderId }, page);
+      await worked();
+      steam.send = 'ok';
+      steam.holdSend = null;
+      letGo();
+      expect(await pressed).toMatchObject({ state: 'not_sent', reason });
+      await follow;
+      expect(sends(steam)).toBe(1);
+    }
+  });
+
+  it('goes on with a sale tried before, which the worker looks at and leaves to the press', async () => {
+    const steam = createFakeSteam(NOW);
+    steam.send = 'refuse';
+    const { service, world, advance } = await paired({ steam });
+    await service.follow();
+    advance(3);
+    steam.send = 'ok';
+    // Pressed at the moment the worker asks Floatline about the sale, to see that it was tried before.
+    const { salesToFollow } = world;
+    const pressed: Promise<unknown>[] = [];
+    let asked = 0;
+    Object.defineProperty(world, 'salesToFollow', {
+      get: () => {
+        asked += 1;
+        if (asked === 2) pressed.push(service.handle({ kind: 'send_offer', orderId }, page));
+        return salesToFollow;
+      },
+    });
+    await service.follow();
+    expect(await Promise.all(pressed)).toMatchObject([{ state: 'sent', already: false }]);
+    expect(sends(steam)).toBe(2);
+  });
+
+  it('is answered within twenty seconds where Steam never answers, and nothing else goes for that sale', async () => {
+    const { service, steam, follow, letGo, pass } = await atWork('ok', { ownWaits: true });
+    let answer: unknown = null;
+    void service.handle({ kind: 'send_offer', orderId }, page).then((outcome) => {
+      answer = outcome;
+    });
+    const byHand = service.handle({ kind: 'by_hand_start', orderId }, onSteam);
+    await pass(19);
+    expect(answer).toBeNull();
+    await pass(2);
+    expect(answer).toMatchObject({ state: 'not_sent', reason: 'busy' });
+    expect(await byHand).toMatchObject({ state: 'not_now', atWork: true });
+    expect(sends(steam)).toBe(1);
+    letGo();
+    await follow;
+    expect(sends(steam)).toBe(1);
+  });
+
+  it('holds Steam’s own page at once, says to ask again, and answers it once the worker is done', async () => {
+    const { service, steam, follow, letGo } = await atWork('refuse');
+    const asks = () =>
+      service.handle({ kind: 'trade_page_sale', pageUrl: STUB_TRADE_URL }, onSteam);
+    expect(await asks()).toMatchObject({
+      sale: { orderId },
+      notNow: { message: 'The extension is at this offer now. One moment.' },
+      atWork: true,
+    });
+    // Pressed there meanwhile, the page waits as the popup does; so does the site's question.
+    const byHand = service.handle({ kind: 'by_hand_start', orderId }, onSteam);
+    const allowed = service.handle({ kind: 'by_hand_allowed', orderId }, site);
+    await worked();
+    letGo();
+    // Refused for a reason that rules an offer out: the seller's own may go.
+    expect(await byHand).toMatchObject({ state: 'go' });
+    expect(await allowed).toEqual({ allowed: true });
+    await follow;
+    expect(sends(steam)).toBe(1);
+  });
+
+  it('on Steam’s own page goes nowhere once the worker’s offer went out', async () => {
+    const { service, follow, letGo } = await atWork();
+    const byHand = service.handle({ kind: 'by_hand_start', orderId }, onSteam);
+    await worked();
+    letGo();
+    expect(await byHand).toMatchObject({
+      state: 'not_now',
+      fallback: 'sent_offers',
+      atWork: false,
+    });
+    await follow;
+    expect(
+      await service.handle({ kind: 'trade_page_sale', pageUrl: STUB_TRADE_URL }, onSteam),
+    ).toEqual({ sale: null, notNow: null, atWork: false });
+  });
+});
+
+describe('sending, paused for an hour', () => {
+  const orderId = STUB_ORDERS.toSend;
+  const pause = (service: Context['service'], on = true) =>
+    service.handle({ kind: 'pause', on }, page);
+
+  it('sends nothing by itself, cancels and follows as ever, and says so on the badge and in the popup', async () => {
+    const { service, steam, world, badges, notifications } = await paired();
+    await pause(service);
+    expect(badges.at(-1)).toBe('gray II You paused sending');
+    await service.poll();
+    await service.follow();
+    expect(sends(steam)).toBe(0);
+    expect(world.cancelled).toEqual([STUB_ORDERS.cancel]);
+    expect(world.observations.length).toBeGreaterThan(0);
+    expect(notifications.map(({ title }) => title)).not.toContain('Offer not sent');
+    const state = await service.handle({ kind: 'popup' }, page);
+    const until = new Date(NOW.getTime() + 3_600_000).toISOString();
+    expect(state.paired && state.pausedUntil).toBe(until);
+  });
+
+  it('a press still sends', async () => {
+    const { service, steam } = await paired();
+    await pause(service);
+    expect(await service.handle({ kind: 'send_offer', orderId }, page)).toMatchObject({
+      state: 'sent',
+    });
+    expect(sends(steam)).toBe(1);
+  });
+
+  it('ends by itself with the hour, over a restart of the browser too, and what waited goes at the next poll', async () => {
+    const { service, steam, local, advance, restarted, badges } = await paired();
+    await pause(service);
+    advance(59);
+    await service.poll();
+    expect(sends(steam)).toBe(0);
+    const again = restarted();
+    await again.poll();
+    expect(sends(steam)).toBe(0);
+    advance(1);
+    await again.poll();
+    expect(sends(steam)).toBe(1);
+    expect(local.has('pausedUntil')).toBe(false);
+    expect(badges.at(-1)).toMatch(/^gold/);
+  });
+
+  it('ended by the seller, it sends at once', async () => {
+    const { service, steam, badges } = await paired();
+    await pause(service);
+    await service.poll();
+    await pause(service, false);
+    expect(badges.at(-1)).toMatch(/^gold/);
+    await expect.poll(() => sends(steam)).toBe(1);
+  });
+
+  it('holds back no sale whose time to send ends within half an hour after it', async () => {
+    const { service, steam, world, advance } = await paired();
+    // 11.7 hours to send: with 89 minutes left the pause would leave it 29.
+    advance(11.7 * 60 - 91);
+    await pause(service);
+    await service.follow();
+    expect(sends(steam)).toBe(0);
+    advance(2);
+    await pause(service);
+    await service.follow();
+    expect(sends(steam)).toBe(1);
+    expect(world.reports.map((report) => report.orderId)).toEqual([orderId]);
+  });
+
+  it('leaves a sale its half hour by Steam’s clock, however wrong this computer’s is', async () => {
+    // Three quarters of an hour slow, with fifty minutes left: after the pause there would be none.
+    const slow = await paired({ clockAheadMinutes: -45 });
+    slow.advance(11.7 * 60 - 50);
+    await pause(slow.service);
+    await slow.service.follow();
+    expect(sends(slow.steam)).toBe(1);
+    // Eleven hours fast, with all its time left: it waits, and the popup says so of it.
+    const fast = await paired({ clockAheadMinutes: 11 * 60 });
+    await pause(fast.service);
+    await fast.service.follow();
+    expect(sends(fast.steam)).toBe(0);
+    const state = await fast.service.handle({ kind: 'popup' }, page);
+    expect(state.paired && state.waiting).toEqual([orderId]);
+  });
+
+  it('is over where the clock is set back, and not for a second’s correction', async () => {
+    const { service, steam, badges, setClock } = await paired();
+    await pause(service);
+    setClock(-1 / 60);
+    await service.poll();
+    expect(sends(steam)).toBe(0);
+    expect(badges.at(-1)).toBe('gray II You paused sending');
+    setClock(-5 * 60);
+    await service.poll();
+    expect(sends(steam)).toBe(1);
+    expect(badges.at(-1)).toMatch(/^gold/);
+  });
+
+  it('stops an offer on its way until the moment it goes, and says nothing of it; a press waiting there still sends', async () => {
+    for (const pressed of [false, true]) {
+      const { service, steam, local, notifications } = await paired();
+      const waiting: Promise<unknown>[] = [];
+      const pausing: Promise<unknown>[] = [];
+      steam.whenAsked = (path) => {
+        if (path !== '/tradeoffer/new/' || pausing.length > 0) return;
+        if (pressed) waiting.push(service.handle({ kind: 'send_offer', orderId }, page));
+        pausing.push(pause(service));
+      };
+      await service.follow();
+      await Promise.all(pausing);
+      expect(pausing).toHaveLength(1);
+      expect(await Promise.all(waiting)).toMatchObject(pressed ? [{ state: 'sent' }] : []);
+      expect(sends(steam)).toBe(pressed ? 1 : 0);
+      if (pressed) continue;
+      expect(local.has('sendRecords')).toBe(false);
+      expect(notifications.map(({ title }) => title)).not.toContain('Offer not sent');
+      const state = await service.handle({ kind: 'popup' }, page);
+      expect(state.paired && state.follow[orderId]?.problem).toBeNull();
+      await pause(service, false);
+      await expect.poll(() => sends(steam)).toBe(1);
+    }
+  });
+
+  it('is told with a skin that sells meanwhile, and ends with the connection', async () => {
+    const { service, world, notifications, local } = await paired();
+    const [first] = world.popup.sales;
+    if (first === undefined) throw new Error('fixture');
+    await pause(service);
+    const sold = { ...first, orderId: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d' };
+    world.popup = {
+      ...world.popup,
+      sales: [...world.popup.sales, { ...sold, reference: 'FL-ZZ2345' }],
+    };
+    await service.poll();
+    const until = formatTime(new Date(NOW.getTime() + 3_600_000));
+    expect(notifications.find(({ id }) => id === 'sold:FL-ZZ2345')?.message).toBe(
+      `Sending is paused until ${until}. You get $470.88.`,
+    );
+    await service.handle({ kind: 'disconnect' }, page);
+    expect(local.has('pausedUntil')).toBe(false);
+  });
+});
+
+describe('what the browser is asked to tell', () => {
+  /** One more sale to send, sold since the last look. */
+  function sells({ world }: Pick<Context, 'world'>): void {
+    const [first] = world.popup.sales;
+    if (first === undefined) throw new Error('fixture');
+    const sold = { ...first, orderId: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d' };
+    const sales = [...world.popup.sales, { ...sold, reference: 'FL-ZZ2345' }];
+    world.popup = { ...world.popup, sales };
+  }
+  const sold = ({ notifications }: Pick<Context, 'notifications'>) =>
+    notifications.filter(({ id }) => id === 'sold:FL-ZZ2345').map(({ message }) => message);
+
+  it('says that a sold skin’s offer waits only where Steam in this browser stops it', async () => {
+    const context = await paired();
+    const { service, world, steam } = context;
+    const readiness = { state: 'steps_left' as const, steps: ['steamGuard' as const] };
+    world.popup = { ...world.popup, seller: { ...world.popup.seller, readiness } };
+    sells(context);
+    await service.poll();
+    expect(sends(steam)).toBe(1);
+    expect(sold(context)).toEqual(['Sending the offer now. You get $470.88.']);
+
+    const stopped = await paired();
+    signInAs(stopped.steam, OTHER_STEAM_ID);
+    sells(stopped);
+    await stopped.service.poll();
+    expect(sends(stopped.steam)).toBe(0);
+    expect(sold(stopped)).toEqual([
+      'The offer waits: open the extension to see why. You get $470.88.',
+    ]);
+  });
+
+  it('is told once, though the popup opens during a poll, and though an answer comes late', async () => {
+    const context = await paired();
+    const { service, world } = context;
+    world.salesToFollow = [];
+    sells(context);
+    await Promise.all([service.poll(), service.handle({ kind: 'popup' }, page)]);
+    expect(sold(context)).toHaveLength(1);
+
+    const late = await paired();
+    late.world.salesToFollow = [];
+    let letGo: () => void = () => undefined;
+    late.floatline.holds = new Promise((resolve) => {
+      letGo = resolve;
+    });
+    // Asked before the skin sold, and answered after the popup has told of it.
+    const before = late.service.poll();
+    await worked();
+    late.floatline.holds = null;
+    sells(late);
+    await late.service.handle({ kind: 'popup' }, page);
+    letGo();
+    await before;
+    await late.service.poll();
+    expect(sold(late)).toHaveLength(1);
+  });
+
+  it('stops nothing where the browser shows no alert: the offer goes out, and what was seen is kept', async () => {
+    const context = await paired({ refusesAlerts: true });
+    const { service, world, steam, local } = context;
+    sells(context);
+    await service.poll();
+    expect(sends(steam)).toBe(1);
+    expect(world.reports.map((report) => report.orderId)).toEqual([STUB_ORDERS.toSend]);
+    expect(world.cancelled).toEqual([STUB_ORDERS.cancel]);
+    expect(Object.keys(local.get('knownSaleStates') ?? {})).toHaveLength(5);
+  });
+});
+
+describe('listings that are hidden', () => {
+  const hidden = { state: 'ended', since: NOW.toISOString(), hidden: true } as const;
+  const told = ({ notifications }: Context) =>
+    notifications.filter(({ id }) => id === 'hidden:steam');
+
+  it('are told of once each time, after a minute in which nothing brought them back', async () => {
+    const context = await paired();
+    const { service, world, steam, advance } = context;
+    without(world, 'send', 'cancel_offer');
+    // Nobody is signed in to Steam here, so Floatline gets no token to see the sales by.
+    steam.signedIn = null;
+    world.popup = { ...world.popup, steam: hidden };
+    await service.poll();
+    expect(told(context)).toEqual([]);
+    for (let poll = 0; poll < 3; poll += 1) {
+      advance(1);
+      await service.poll();
+    }
+    expect(told(context)).toEqual([
+      {
+        id: 'hidden:steam',
+        title: 'Your listings are hidden',
+        message: 'We lost your Steam session. 6 listings are hidden until we reconnect.',
+        button: 'Open Steam',
+      },
+    ]);
+    // Back, and lost again.
+    const until = new Date(NOW.getTime() + 86_400_000).toISOString();
+    world.popup = { ...world.popup, steam: { state: 'read', until } };
+    await service.poll();
+    world.popup = { ...world.popup, steam: hidden, liveListings: 1 };
+    await service.poll();
+    expect(told(context)).toHaveLength(1);
+    advance(1);
+    await service.poll();
+    expect(told(context).map(({ title }) => title)).toEqual([
+      'Your listings are hidden',
+      'Your listing is hidden',
+    ]);
+  });
+
+  it('are not told of while buyers still see them, or where there are none', async () => {
+    const context = await paired();
+    const { service, world, advance } = context;
+    without(world, 'send', 'cancel_offer');
+    for (const change of [
+      { steam: { ...hidden, hidden: false } },
+      { steam: hidden, liveListings: 0 },
+    ]) {
+      world.popup = { ...world.popup, ...change };
+      await service.poll();
+      advance(5);
+      await service.poll();
+    }
+    expect(told(context)).toEqual([]);
   });
 });
 
@@ -2755,9 +3180,10 @@ describe('leftovers are an ended order’s alone', () => {
     await service.follow();
     expect(notifications.filter((item) => item.title === 'Offer canceled')).toEqual([
       {
-        id: 'canceled:7300000091',
+        id: 'canceled:FL-7K2M9Q:7300000091',
         title: 'Offer canceled',
         message: 'Bayonet | Tiger Tooth (Factory New). Canceled an offer for a sale that ended.',
+        button: null,
       },
     ]);
     const state = await service.handle({ kind: 'popup' }, page);

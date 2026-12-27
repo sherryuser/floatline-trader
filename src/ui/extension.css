@@ -29,7 +29,7 @@
   --ext-mint-wash-14: rgb(126 226 168 / 0.14);
   --ext-coral-edge-30: color-mix(in srgb, var(--fl-negative) 30%, transparent);
   --ext-coral-wash-8: color-mix(in srgb, var(--fl-negative) 8%, transparent);
-  /* The second design's coral, under and around its words in `--fl-negative`. */
+  /* The coral under and around its words in `--fl-negative`. */
   --ext-coral-wash-10: rgb(255 106 74 / 0.1);
   --ext-coral-edge-40: rgb(255 106 74 / 0.4);
   --ext-violet: #c9b8ff;

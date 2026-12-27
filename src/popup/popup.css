@@ -325,11 +325,26 @@ button {
   color: var(--fl-negative);
 }
 
+.popup-strip[data-tone='gray'] {
+  border-color: var(--popup-square-edge);
+  background: transparent;
+}
+
+.popup-strip[data-tone='gray'] > .ext-icon {
+  color: var(--fl-sand);
+}
+
+.popup-paused {
+  margin: 0 14px 10px;
+  padding: 8px 8px 8px 12px;
+}
+
 .popup-notice {
   margin: 10px 14px 0;
 }
 
-.popup-notice > span:nth-child(2) {
+.popup-notice > span:nth-child(2),
+.popup-paused > span:nth-child(2) {
   flex: 1;
   min-width: 0;
 }

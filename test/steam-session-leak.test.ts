@@ -434,7 +434,8 @@ describe('the seller’s Steam session', () => {
     expect(takersOf(/send-answer\.ts$/)).toEqual({
       'src/background/steam/answers.ts': ['steamWords'],
       'src/background/steam/web.ts': ['rulesOfferOut', 'steamWords'],
-      'src/background/trading.ts': ['MAY_BE_OUT', 'SALE_ENDED', 'TRIED_BEFORE'],
+      'src/background/notices.ts': ['SALE_ENDED'],
+      'src/background/trading.ts': ['MAY_BE_OUT', 'TRIED_BEFORE'],
       'src/popup/sales.ts': ['MAY_BE_OUT', 'SALE_ENDED', 'TRIED_BEFORE'],
       'src/steam/trade-offer/agent.ts': ['rulesOfferOut', 'steamWords'],
       'src/steam/trade-offer/panel.ts': ['MAY_BE_OUT'],

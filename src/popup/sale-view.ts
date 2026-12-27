@@ -5,13 +5,21 @@ import type { Stage } from '../sale/stage.ts';
 import { chip, countdown, wearBar } from '../ui/components.ts';
 import { h } from '../ui/dom.ts';
 import type { Child } from '../ui/dom.ts';
-import { formatDay, formatFloat, formatMoney, formatRate, WEAR_NAMES } from '../ui/format.ts';
+import {
+  formatDay,
+  formatFloat,
+  formatMoney,
+  formatRate,
+  formatTime,
+  WEAR_NAMES,
+} from '../ui/format.ts';
 import { button, fallbackButton, picture } from './parts.ts';
 import type { Status } from './parts.ts';
 import {
   A_PERSON_LOOKS,
   endedLine,
   irregularLine,
+  isPaused,
   isStopped,
   matterOf,
   otherOfferLine,
@@ -22,6 +30,7 @@ import type { Drawing, Paired } from './types.ts';
 /** The status on top while this sale is shown. */
 export function statusOf(state: Paired, sale: SellerSale): Status {
   if (matterOf(state, sale) !== null) return { tone: 'coral', label: 'Action needed' };
+  if (isPaused(state, sale)) return { tone: 'neutral', label: 'Paused' };
   switch (stageOf(sale, state.follow[sale.orderId])) {
     case 'to_send':
       return isStopped(state, sale)
@@ -127,6 +136,10 @@ function firstStep(state: Paired, sale: SellerSale, now: Date): HTMLElement {
   if (matter !== null) return step('stopped', 'Not sent', matter.message, until);
   if (isStopped(state, sale)) {
     return step('stopped', 'Not sent yet', 'Waits for Steam in this browser.', until);
+  }
+  if (state.pausedUntil !== null && isPaused(state, sale)) {
+    const end = formatTime(new Date(state.pausedUntil));
+    return step('now', 'Not sent yet', `You paused sending until ${end}.`, until);
   }
   return step(
     'now',

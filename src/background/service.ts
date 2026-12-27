@@ -12,8 +12,14 @@ import {
   sellerReadinessSchema,
   steamSightSchema,
 } from '../contract.ts';
-import type { ExtensionPopupResponse, ExtensionSaleToSend, SellerSale } from '../contract.ts';
+import type {
+  ExtensionPopupResponse,
+  ExtensionSaleToSend,
+  SellerSale,
+  SteamSight,
+} from '../contract.ts';
 import { CHANGED_KEYS, DEFAULT_SETTINGS, settingsSchema } from '../messages.ts';
+import { PAUSE_MS, pausedUntil } from '../sale/pause.ts';
 import { hasOfferToMake } from '../sale/stage.ts';
 import { NOT_A_TRADE_LINK, steamTradeLink } from '../sale/trade-link.ts';
 import { isSignIn, troubleOf, troubleTitle } from '../sale/trouble.ts';
@@ -26,14 +32,17 @@ import type {
   Settings,
   SteamAccountState,
 } from '../messages.ts';
-import { createTrading } from './trading.ts';
+import { saleUrl } from '../site-paths.ts';
+import { acceptedNotice, hiddenNotice, paidNotice, pressOf, soldNotice } from './notices.ts';
+import type { BrowserNotice } from './notices.ts';
+import { AT_WORK, createTrading } from './trading.ts';
 import type { SteamAccess, SteamWatch } from './trading.ts';
 import { readSignInCookies } from './steam/answers.ts';
 import { createSteamSight } from './steam/sight.ts';
 import { createSteamRequests } from './steam/web.ts';
 
-/** Gold: something to do. Coral: something stands in the way of the seller's sales. */
-export type BadgeTone = 'gold' | 'coral';
+/** Gold: something to do. Coral: something stands in the way of the seller's sales. Gray: they paused the sending. */
+export type BadgeTone = 'gold' | 'coral' | 'gray';
 
 export interface Platform {
   /**
@@ -53,8 +62,8 @@ export interface Platform {
   openTabBehind(url: string): Promise<number | null>;
   /** Closes such a tab, unless the seller has gone to it. */
   closeTabBehind(tabId: number): Promise<void>;
-  notify(id: string, title: string, message: string): Promise<void>;
-  /** The toolbar button's badge (four characters at most), what pointing at it says, and its color. */
+  notify(notice: BrowserNotice): Promise<void>;
+  /** The toolbar button's badge (four characters at most), what pointing at it says, and its color; with gray, the button's too. */
   setBadge(text: string, title: string, tone: BadgeTone): Promise<void>;
   /** "Chrome on macOS": how Account › Trading setup will name this extension. */
   browserName(): string;
@@ -84,6 +93,10 @@ const KEYS = {
   tabSales: 'tabSales',
   toSend: 'salesToSend',
   disconnectUnconfirmed: 'disconnectUnconfirmed',
+  /** Until when the seller paused the sending: it outlives a restart of the browser. */
+  pausedUntil: CHANGED_KEYS.pause,
+  /** Since when their listings are hidden, and whether they were told. */
+  hidden: 'listingsHidden',
   /** In session storage: what the badge is made of, as Floatline last said it (`badgeSchema`). */
   badge: 'badge',
   /** In session storage: the sales with something to do at the last poll, which the worker has followed for. */
@@ -108,6 +121,9 @@ export const LOOK_GAP_MS = 3_000;
 
 /** Between two looks at Steam that a changed cookie asks for: shorter than a worker idles. */
 export const COOKIE_LOOK_GAP_MS = 20_000;
+
+/** Listings are said to be hidden once they have been for this long: most often a browser just started brings them back. */
+const HIDDEN_FOR_MS = 60_000;
 
 /** What opening Steam's own page mends. */
 const NEEDS_STEAM: ReadonlySet<SteamAccountState> = new Set(['ended', 'signed_out']);
@@ -158,7 +174,9 @@ export interface ServiceOptions {
   readonly watch?: SteamWatch | null;
 }
 
-const knownSchema = z.record(z.string(), z.string());
+/** Null until the first look of a connection: what was there before it is no news. */
+const knownSchema = z.record(z.string(), z.string()).nullable();
+const hiddenSchema = z.object({ since: z.number(), told: z.boolean() }).nullable();
 const seenSchema = z.array(z.string());
 const badgeSchema = z
   .object({
@@ -179,6 +197,9 @@ const pendingSchema = z.array(
   ]),
 );
 type PendingReport = z.infer<typeof pendingSchema>[number];
+
+/** What a page of Steam's is told that is for none of the seller's sales. */
+const NOT_FOR_A_SALE: Responses['trade_page_sale'] = { sale: null, notNow: null, atWork: false };
 
 const NOT_PAIRED: Problem = {
   message:
@@ -324,6 +345,22 @@ export function createService(
     return parsed.success ? parsed.data : DEFAULT_SETTINGS;
   }
 
+  const clock = options.now ?? (() => new Date());
+
+  /** Until when the seller paused the sending; null when they did not, or it is over. */
+  async function pause(): Promise<string | null> {
+    const until = z.iso.datetime().safeParse(await platform.readLocal(KEYS.pausedUntil));
+    return until.success ? pausedUntil(until.data, clock()) : null;
+  }
+
+  /** Whether a pause has ended since the last time this was asked. */
+  async function pauseIsOver(): Promise<boolean> {
+    if ((await platform.readLocal(KEYS.pausedUntil)) === undefined) return false;
+    if ((await pause()) !== null) return false;
+    await platform.removeLocal(KEYS.pausedUntil);
+    return true;
+  }
+
   async function read<S extends z.ZodType>(
     key: string,
     schema: S,
@@ -396,17 +433,22 @@ export function createService(
     return { opened: true, problem: null, fallback: null };
   }
 
+  let looks = 0;
+
+  /** `look`: which one it is, in the order they were asked in. */
   async function popupData(): Promise<
-    { ok: true; popup: ExtensionPopupResponse } | { ok: false; problem: Problem }
+    { ok: true; popup: ExtensionPopupResponse; look: number } | { ok: false; problem: Problem }
   > {
     const held = await token();
     if (held === null) return { ok: false, problem: NOT_PAIRED };
+    looks += 1;
+    const look = looks;
     const answer = await api.popup(held);
     if (!answer.ok) return { ok: false, problem: await noteFailure(answer.failure) };
-    return { ok: true, popup: answer.value };
+    return { ok: true, popup: answer.value, look };
   }
 
-  /** The offers to send or confirm, unless something stands in the way of them all. */
+  /** The offers to send or confirm, unless something stands in the way of them all, or the seller paused them. */
   async function showBadge(): Promise<void> {
     const known = await read(KEYS.badge, badgeSchema, null, true);
     if (known === null) return;
@@ -415,6 +457,10 @@ export function createService(
     const mending = trouble !== null && isSignIn(trouble) && (await sight.renewing());
     if (trouble !== null && !mending) {
       await platform.setBadge('!', troubleTitle(trouble), 'coral');
+      return;
+    }
+    if ((await pause()) !== null) {
+      await platform.setBadge('II', 'You paused sending', 'gray');
       return;
     }
     const { offers } = known;
@@ -497,34 +543,102 @@ export function createService(
     return lookComing;
   }
 
-  /** Badge, notifications and the record of what was seen, from the popup's answer. */
-  async function takeNotice(popup: ExtensionPopupResponse): Promise<void> {
+  let taking: Promise<unknown> = Promise.resolve();
+  let taken = 0;
+
+  /**
+   * Badge, notifications and the record of what was seen, from the popup's answer. One at a time, for the popup may open
+   * during a poll; and an answer that comes after that of a later look says nothing new.
+   */
+  function takeNotice(popup: ExtensionPopupResponse, look: number): Promise<void> {
+    const turn = taking.then(async () => {
+      if (look <= taken) return;
+      taken = look;
+      await noteAndTell(popup);
+    });
+    // One that failed fails its own caller.
+    taking = turn.catch(() => undefined);
+    return turn;
+  }
+
+  /** An alert is no part of the work: one the browser does not show is passed over, and the work goes on. */
+  async function tell(notice: BrowserNotice): Promise<void> {
+    await platform.notify(notice).catch(() => undefined);
+  }
+
+  async function noteAndTell(popup: ExtensionPopupResponse): Promise<void> {
     await noteForBadge(popup);
     await showBadge();
-    const known = await read(KEYS.known, knownSchema, {});
-    const firstLook = Object.keys(known).length === 0;
+    const known = await read(KEYS.known, knownSchema, null);
+    if (known !== null) await tellOf(popup, known);
+    await platform.writeLocal(
+      KEYS.known,
+      Object.fromEntries(popup.sales.map((sale) => [sale.orderId, sale.state.state])),
+    );
+  }
+
+  /** What became of the sales since they were last seen, each once. */
+  async function tellOf(
+    popup: ExtensionPopupResponse,
+    known: Readonly<Record<string, string>>,
+  ): Promise<void> {
     const current = await settings();
-    const next: Record<string, string> = {};
     for (const sale of popup.sales) {
-      next[sale.orderId] = sale.state.state;
+      const { state } = sale;
       const before = known[sale.orderId];
-      if (firstLook) continue;
-      if (before === undefined && sale.state.state === 'to_send' && current.notifyItemSold) {
-        await platform.notify(
-          `sold:${sale.orderId}`,
-          'Item sold',
-          `${sale.item.name}, ${sale.reference}.`,
-        );
+      if (before === undefined && state.state === 'to_send' && current.notifyItemSold) {
+        await tell(soldNotice(sale, await heldBack(popup, state.sendBy)));
       }
-      if (before === 'sent' && isPastSent(sale.state.state) && current.notifyBuyerAccepted) {
-        await platform.notify(
-          `accepted:${sale.orderId}`,
-          'Buyer accepted',
-          `The buyer accepted your offer for ${sale.reference}.`,
-        );
+      if (before === 'sent' && isPastSent(state.state) && current.notifyBuyerAccepted) {
+        await tell(acceptedNotice(sale));
       }
     }
-    await platform.writeLocal(KEYS.known, next);
+    // Paid, a sale is open no more: news where it was at the last look.
+    for (const sale of popup.paidLately) {
+      if (known[sale.orderId] !== undefined && current.notifyPaid) {
+        await tell(paidNotice(sale));
+      }
+    }
+  }
+
+  /** Why the offer of a sale just made does not go out at once; null when it does. */
+  async function heldBack(
+    { seller, steam: said }: ExtensionPopupResponse,
+    sendBy: string,
+  ): Promise<Parameters<typeof soldNotice>[1]> {
+    const here = await trading.accountNow(seller.steamId);
+    const trouble = troubleOf(here, { readiness: seller.readiness, steam: said });
+    // A step of the trading setup stops new listings, and not the offer of what is sold.
+    if (trouble?.kind === 'steam') return 'trouble';
+    const until = await pause();
+    return until !== null && (await trading.waitsForPause(sendBy)) ? { pausedUntil: until } : null;
+  }
+
+  /** The sales whose offer waits for the end of the seller's pause, by order id. */
+  async function waitingSales(sales: readonly SellerSale[]): Promise<string[]> {
+    const waiting: string[] = [];
+    for (const { orderId, state } of sales) {
+      if (state.state === 'to_send' && (await trading.waitsForPause(state.sendBy))) {
+        waiting.push(orderId);
+      }
+    }
+    return waiting;
+  }
+
+  /** Their listings are hidden, and nothing has brought them back by itself: said once each time. */
+  async function tellHidden(said: SteamSight | null, listings: number): Promise<void> {
+    const isHidden = said !== null && 'hidden' in said && said.hidden && listings > 0;
+    const before = await read(KEYS.hidden, hiddenSchema, null);
+    if (!isHidden) {
+      if (before !== null) await platform.removeLocal(KEYS.hidden);
+      return;
+    }
+    const now = clock().getTime();
+    const since = before?.since ?? now;
+    const tells =
+      before?.told !== true && now - since >= HIDDEN_FOR_MS && !(await sight.renewing());
+    if (before === null || tells) await platform.writeLocal(KEYS.hidden, { since, told: tells });
+    if (tells) await tell(hiddenNotice(said.state, listings));
   }
 
   async function queue(report: PendingReport): Promise<void> {
@@ -564,13 +678,15 @@ export function createService(
   const trading = createTrading({
     api,
     steam,
-    storage: platform,
+    storage: { ...platform, notify: tell },
     token,
     report: sendReport,
     noteFailure,
-    now: options.now ?? (() => new Date()),
+    now: clock,
     wait,
     watch: options.watch ?? null,
+    pausedUntil: pause,
+    tellsToConfirm: async () => (await settings()).notifyToConfirm,
   });
 
   const sight = createSteamSight({
@@ -582,7 +698,7 @@ export function createService(
     renewalPage: `${steamOrigin}${STEAM_SIGN_IN_PATH}`,
     aheadPage: `${steamLogin}${STEAM_RENEW_PATH}?redir=${encodeURIComponent(`${steamOrigin}/my/tradeoffers`)}`,
     noteFailure,
-    now: options.now ?? (() => new Date()),
+    now: clock,
     chance: options.chance ?? Math.random,
   });
 
@@ -601,6 +717,11 @@ export function createService(
         retry: false,
       },
     };
+  }
+
+  /** Nothing is known of a new connection's sales, and nothing the seller chose for the last one stands in their way. */
+  async function startAnew(): Promise<void> {
+    for (const key of [KEYS.known, KEYS.hidden, KEYS.pausedUntil]) await platform.removeLocal(key);
   }
 
   async function pair(code: string, replace: boolean): Promise<Responses['pair']> {
@@ -635,7 +756,7 @@ export function createService(
     // The new token replaces the old one only now that the exchange succeeded; the old one is
     // then ended on Floatline's side.
     await platform.writeToken(answer.value.token);
-    await platform.writeLocal(KEYS.known, {});
+    await startAnew();
     await platform.writeSession(KEYS.followedFor, []);
     await trading.forgetOpenOffers();
     await connectionChanged();
@@ -689,6 +810,8 @@ export function createService(
                 sentHere: [],
                 renewing: await sight.renewing(),
                 browser: platform.browserName(),
+                pausedUntil: await pause(),
+                waiting: [],
               }
             : {
                 paired: false,
@@ -697,7 +820,7 @@ export function createService(
                 disconnectUnconfirmed: await unconfirmed(),
               };
         }
-        await takeNotice(data.popup);
+        await takeNotice(data.popup, data.look);
         const askSeller = await trading.toAskSeller();
         const tried = await trading.triedBefore();
         // A sale tried already is not news.
@@ -720,6 +843,8 @@ export function createService(
           sentHere: await trading.sentHere(),
           renewing: await sight.renewing(),
           browser: platform.browserName(),
+          pausedUntil: await pause(),
+          waiting: await waitingSales(data.popup.sales),
         };
       }
       case 'pair': {
@@ -750,7 +875,7 @@ export function createService(
           (ended.failure.kind === 'refused' && ended.failure.status === 401);
         await platform.removeToken();
         await sight.forget();
-        await platform.writeLocal(KEYS.known, {});
+        await startAnew();
         await platform.writeLocal(KEYS.disconnectUnconfirmed, !confirmed);
         await connectionChanged();
         await forgetBadge();
@@ -758,6 +883,16 @@ export function createService(
       }
       case 'settings': {
         await platform.writeLocal(KEYS.settings, request.settings);
+        return { done: true };
+      }
+      case 'pause': {
+        if (request.on) {
+          const until = new Date(clock().getTime() + PAUSE_MS);
+          await platform.writeLocal(KEYS.pausedUntil, until.toISOString());
+        } else await platform.removeLocal(KEYS.pausedUntil);
+        await showBadge();
+        // What waited goes now, and the seller's press is answered meanwhile.
+        if (!request.on) void follow();
         return { done: true };
       }
       case 'alert_seen':
@@ -769,10 +904,9 @@ export function createService(
         await trading.takeSellersWord(request.orderId);
         return openSale(request.orderId);
       case 'trade_page_sale': {
-        if (sender.from !== 'steam_page' || !isNewTradeOfferPage(sender.url))
-          return { sale: null, notNow: null };
+        if (sender.from !== 'steam_page' || !isNewTradeOfferPage(sender.url)) return NOT_FOR_A_SALE;
         const list = await salesToSend();
-        if (!list.ok) return { sale: null, notNow: null };
+        if (!list.ok) return { ...NOT_FOR_A_SALE, notNow: list.problem };
         const tabs = await read(KEYS.tabSales, tabSalesSchema, {}, true);
         const opened = sender.tabId === null ? undefined : tabs[String(sender.tabId)];
         // Only a sale whose link is a true Steam trade link, to its own buyer, gets a panel.
@@ -782,16 +916,18 @@ export function createService(
         const byTab = sales.find(
           (sale) => sale.orderId === opened && sameTradeLink(sale.buyerTradeUrl, sender.url),
         );
-        if (byTab !== undefined)
-          return { sale: byTab, notNow: await trading.notByHand(byTab.orderId) };
         // Opened by hand from the buyer's link: only when exactly one sale goes to that link.
         const byLink = sales.filter((sale) => sameTradeLink(sale.buyerTradeUrl, sender.url));
-        const only = byLink.length === 1 ? (byLink[0] ?? null) : null;
-        return { sale: only, notNow: only === null ? null : await trading.notByHand(only.orderId) };
+        const sale = byTab ?? (byLink.length === 1 ? byLink[0] : undefined);
+        if (sale === undefined) return NOT_FOR_A_SALE;
+        // Answered at once, for until it is Steam's page would send whatever is pressed there; and asked again.
+        if (trading.isAtWork(sale.orderId)) return { sale, notNow: AT_WORK, atWork: true };
+        return { sale, notNow: await trading.notByHand(sale.orderId), atWork: false };
       }
       case 'by_hand_start': {
         const list = await salesToSend();
-        if (!list.ok) return { state: 'not_now', problem: list.problem, fallback: null };
+        if (!list.ok)
+          return { state: 'not_now', problem: list.problem, fallback: null, atWork: false };
         const sale = list.sales.find(
           (item) =>
             item.orderId === request.orderId &&
@@ -807,8 +943,14 @@ export function createService(
                 state: 'not_now',
                 problem: refusalProblem('sale_not_awaiting_offer'),
                 fallback: null,
+                atWork: false,
               }
-            : { state: 'not_now', problem: maybeOut, fallback: 'sent_offers' };
+            : {
+                state: 'not_now',
+                problem: maybeOut,
+                fallback: 'sent_offers',
+                atWork: trading.isAtWork(request.orderId),
+              };
         }
         // The seller is at it: the popup shows where the sale stands, not that it is new.
         await markSeen(sale.orderId);
@@ -896,11 +1038,9 @@ export function createService(
         return { allowed: (await trading.notByHand(request.orderId)) === null };
       case 'cancel_offer':
         return withBadge(trading.cancel(request.orderId));
-      case 'open_steam': {
-        await platform.openTab(`${steamOrigin}${STEAM_SIGN_IN_PATH}`);
-        await trading.steamOpened();
+      case 'open_steam':
+        await openSteam();
         return { done: true };
-      }
     }
   }
 
@@ -915,13 +1055,14 @@ export function createService(
     await retryPending();
     const data = await popupData();
     if (!data.ok) return null;
-    await takeNotice(data.popup);
+    await takeNotice(data.popup, data.look);
     const pairing = await token();
     if (pairing === null) return null;
     const { seller, steam: said } = data.popup;
     const since = await sight.look({ pairing, sellerSteamId: seller.steamId, sight: said });
     if (since !== null) await noteForBadge({ ...data.popup, steam: since });
     await showBadge();
+    await tellHidden(since ?? said, data.popup.liveListings ?? 0);
     return data.popup.sales;
   }
 
@@ -955,7 +1096,8 @@ export function createService(
           pollAgain = false;
           const sales = await lookAtFloatline();
           if (sales === null) continue;
-          if (await hasNewWork(sales)) await follow();
+          const goesAgain = await pauseIsOver();
+          if ((await hasNewWork(sales)) || goesAgain) await follow();
           else void trading.watchOffers({ justRead: false });
         } while (askedToPollAgain());
       } finally {
@@ -982,7 +1124,19 @@ export function createService(
     await poll();
   }
 
-  return { handle, poll, look, follow, steamSignedIn };
+  /** A press on one of the browser's notices, or on its button. */
+  async function noticePressed(id: string): Promise<void> {
+    const press = pressOf(id);
+    if (press?.to === 'sale') await platform.openTab(saleUrl(siteOrigin, press.reference));
+    if (press?.to === 'steam') await openSteam();
+  }
+
+  async function openSteam(): Promise<void> {
+    await platform.openTab(`${steamOrigin}${STEAM_SIGN_IN_PATH}`);
+    await trading.steamOpened();
+  }
+
+  return { handle, poll, look, follow, steamSignedIn, noticePressed };
 }
 
 export type Service = ReturnType<typeof createService>;

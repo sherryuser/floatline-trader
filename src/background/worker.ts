@@ -22,7 +22,7 @@ import type { RefererRule } from './steam/referer-rule.ts';
 import { readSignInCookies } from './steam/answers.ts';
 import type { SteamCookieName } from './steam/answers.ts';
 import { createSteamRequests } from './steam/web.ts';
-import type { Platform, Sender } from './service.ts';
+import type { BadgeTone, Platform, Sender } from './service.ts';
 import type { SteamAccess, SteamWatch } from './trading.ts';
 
 /** False at build time in every build without a recorder (`Addition`), whose minifier then drops what leads to one. */
@@ -149,7 +149,13 @@ function browserName(): string {
 }
 
 /** The toolbar's badge as drawn: its two colors, and the text on both. The browser takes no variable here. */
-const BADGE = { gold: '#ffcf6b', coral: '#ff6a4a', text: '#1a0b06' } as const;
+const BADGE = { gold: '#ffcf6b', coral: '#ff6a4a', gray: '#857a6e', text: '#1a0b06' } as const;
+
+/** The toolbar's button: the mark, and the same in gray while the seller has paused the sending. */
+const toolbarIcon = (tone: BadgeTone) => {
+  const name = tone === 'gray' ? 'icon-paused' : 'icon';
+  return { '16': `/icons/${name}-16.png`, '32': `/icons/${name}-32.png` };
+};
 
 const tokens = indexedDbTokenStore();
 
@@ -173,18 +179,20 @@ const platform: Platform = {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (tab?.active === false) await chrome.tabs.remove(tabId).catch(() => undefined);
   },
-  notify: async (id, title, message) => {
+  notify: async ({ id, title, message, button }) => {
     await chrome.notifications.create(id, {
       type: 'basic',
       iconUrl: chrome.runtime.getURL('icons/icon-128.png'),
       title,
       message,
+      ...(button === null ? {} : { buttons: [{ title: button }] }),
     });
   },
   setBadge: async (text, title, tone) => {
     await chrome.action.setBadgeBackgroundColor({ color: BADGE[tone] });
     await chrome.action.setBadgeTextColor({ color: BADGE.text });
     await chrome.action.setBadgeText({ text });
+    await chrome.action.setIcon({ path: toolbarIcon(tone) });
     await chrome.action.setTitle({ title });
   },
   browserName,
@@ -338,7 +346,10 @@ export function startWorker(add: Addition | null): void {
     if (!removed && name === 'steamLoginSecure') void ready.then(() => service.steamSignedIn());
   });
 
-  chrome.notifications.onClicked.addListener((id) => {
+  const noticePressed = (id: string) => {
     void chrome.notifications.clear(id);
-  });
+    void ready.then(() => service.noticePressed(id));
+  };
+  chrome.notifications.onClicked.addListener(noticePressed);
+  chrome.notifications.onButtonClicked.addListener(noticePressed);
 }

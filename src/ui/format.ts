@@ -27,11 +27,6 @@ export function formatMoney(money: Money): string {
   );
 }
 
-/** "−$12.07": a deduction, with a minus sign and not a hyphen. */
-export function formatDeduction(money: Money): string {
-  return `−${formatMoney(money)}`;
-}
-
 /** The sum of amounts in one currency; null when there are none or the currencies differ. */
 export function sumMoney(amounts: readonly Money[]): Money | null {
   const first = amounts[0];
@@ -82,11 +77,14 @@ export function formatDay(at: Date): string {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(at);
 }
 
+/** "14:05" in the seller's own time zone. */
+export function formatTime(at: Date): string {
+  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at);
+}
+
 /** "27 Nov, 14:05" in the seller's own time zone. */
 export function formatDateTime(at: Date): string {
-  const date = formatDay(at);
-  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at);
-  return `${date}, ${time}`;
+  return `${formatDay(at)}, ${formatTime(at)}`;
 }
 
 /** A float as Steam reports it, cut (never rounded up) to `digits` decimals. */

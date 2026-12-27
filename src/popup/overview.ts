@@ -5,8 +5,8 @@ import { countdown, icon } from '../ui/components.ts';
 import type { Icon } from '../ui/components.ts';
 import { h } from '../ui/dom.ts';
 import type { Child } from '../ui/dom.ts';
-import { formatMoney } from '../ui/format.ts';
-import { avatar, iconTile } from './parts.ts';
+import { formatMoney, formatTime } from '../ui/format.ts';
+import { avatar, button, iconTile } from './parts.ts';
 import { isStopped, leftoversOf, matterOf, salesList } from './sales.ts';
 import { isHidden } from './trouble-view.ts';
 import type { Drawing, Paired } from './types.ts';
@@ -185,6 +185,27 @@ function needCard({ icon: name, title, sub, sale, testId }: Need, drawing: Drawi
       );
 }
 
+/** The seller's own pause, and its way out. */
+function pausedStrip(until: string, { actions }: Drawing): HTMLElement {
+  return h(
+    'div',
+    {
+      class: 'popup-strip popup-paused',
+      attrs: { role: 'status', 'data-testid': 'paused', 'data-tone': 'gray' },
+    },
+    icon('clock', 16),
+    h('span', {}, `You paused sending until ${formatTime(new Date(until))}.`),
+    button(
+      'small',
+      'Resume',
+      () => {
+        actions.pause(false);
+      },
+      { testId: 'resume' },
+    ),
+  );
+}
+
 export function overview(
   state: Paired,
   popup: ExtensionPopupResponse,
@@ -197,6 +218,7 @@ export function overview(
     accountRow(state, popup),
     tiles(state, popup),
     need === null ? null : needCard(need, drawing),
+    state.pausedUntil === null ? null : pausedStrip(state.pausedUntil, drawing),
     ...salesList(state, popup.sales, drawing),
   );
 }

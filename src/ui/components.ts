@@ -60,20 +60,20 @@ export function wearBar(float: number, size: 'normal' | 'small' = 'normal'): HTM
 export function switchControl(
   label: string,
   checked: boolean,
-  onChange: ((checked: boolean) => void) | null,
+  onChange: (checked: boolean) => void,
 ): HTMLButtonElement {
-  const attrs = {
-    ...{ type: 'button', role: 'switch', 'aria-checked': String(checked), 'aria-label': label },
-    ...(onChange === null ? { disabled: '' } : {}),
-  };
-  if (onChange === null) return h('button', { class: 'ext-switch', attrs });
+  const attrs = { type: 'button', role: 'switch', 'aria-checked': String(checked) };
   const click = ({ currentTarget }: Event) => {
     if (!(currentTarget instanceof Element)) return;
     const next = currentTarget.getAttribute('aria-checked') !== 'true';
     currentTarget.setAttribute('aria-checked', String(next));
     onChange(next);
   };
-  return h('button', { class: 'ext-switch', attrs, on: { click } });
+  return h('button', {
+    class: 'ext-switch',
+    attrs: { ...attrs, 'aria-label': label },
+    on: { click },
+  });
 }
 
 /** What is left until then, kept current by `tickCountdowns`: to the second, or "11:42" for a row. */

@@ -61,6 +61,11 @@ export function isStopped(state: Paired, sale: SellerSale): boolean {
   return state.steam !== 'found' || matterOf(state, sale) !== null;
 }
 
+/** Whether its offer waits for the end of the seller's own pause, and for nothing else. */
+export function isPaused(state: Paired, sale: SellerSale): boolean {
+  return state.waiting.includes(sale.orderId) && !isStopped(state, sale);
+}
+
 /** Steam's word that the trade was undone or is held, which a person at Floatline looks at. */
 export function irregularLine(sale: SellerSale, follow: FollowView | undefined): string | null {
   const trade = sale.followed?.trade?.state;
@@ -152,7 +157,11 @@ function rowOf(state: Paired, sale: SellerSale, stage: Stage, drawing: Drawing):
           sub: other ?? `Sold ${formatMoney(sale.price)} · ${sale.reference}`,
           whole: other !== null,
           side: [
-            isStopped(state, sale) ? chip('coral', 'Waiting') : chip('gold', 'Sending'),
+            isStopped(state, sale)
+              ? chip('coral', 'Waiting')
+              : isPaused(state, sale)
+                ? chip('neutral', 'Paused')
+                : chip('gold', 'Sending'),
             time('gold', ...left(until)),
           ],
         };

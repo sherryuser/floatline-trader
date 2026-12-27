@@ -10,6 +10,9 @@ The first version.
 - Sends one offer at a time, and holds back while an earlier one for the same sale may still be out.
 - Follows each sale's offer and trade on Steam, and tells Floatline and you: step by step in the popup, and on the
   toolbar's badge.
+- Tells you in the browser's notifications of a sale, an offer to confirm, one the buyer accepted and a payout, each of
+  which you can switch off, and of an offer that did not go and of listings that are hidden. A press on one opens the sale.
+- Pauses the sending for an hour when you ask for it.
 - For a sale that is over, cancels any open offer that gives the sold item to that buyer, one made by hand included. One
   that asks for something in return may be left to you. So far tried against a stand-in for Steam only.
 - Checks an offer you send by hand on Steam's own page, before it goes.

@@ -79,6 +79,18 @@ async function followEnds(popup: Page): Promise<void> {
   });
 }
 
+/** Five minutes later, as far as the record of the last try says: Steam has had its two. */
+async function fiveMinutesLater(popup: Page): Promise<void> {
+  await popup.evaluate(async () => {
+    const { sendRecords } = await chrome.storage.local.get('sendRecords');
+    const text = JSON.stringify(sendRecords).replace(
+      /"startedAt":"[^"]+"/,
+      `"startedAt":"${new Date(Date.now() - 300_000).toISOString()}"`,
+    );
+    await chrome.storage.local.set({ sendRecords: JSON.parse(text) as unknown });
+  });
+}
+
 test.describe('following and sending in a browser', () => {
   test('asks Steam nothing while there is no sale to follow', async ({
     context,
@@ -210,7 +222,7 @@ test.describe('following and sending in a browser', () => {
     // Nobody need have pressed: the browser says it too.
     const told = () =>
       worker.evaluate(async () => Object.keys(await chrome.notifications.getAll()));
-    await expect.poll(told).toContain(`not-sent:${STUB_ORDERS.toSend}`);
+    await expect.poll(told).toContain('not-sent:FL-7K2M9Q');
     await expect(popup.locator('body')).not.toContainText('not answering');
     const badge = () =>
       worker.evaluate(async () => [
@@ -547,15 +559,7 @@ test.describe('following and sending in a browser', () => {
     await expect(row()).toContainText('may be out already');
     await expect(popup.getByTestId('trouble')).toContainText('Cannot read your Steam session');
     await expect(none()).toHaveCount(0);
-    // Five minutes later, as far as the record says.
-    await popup.evaluate(async () => {
-      const { sendRecords } = await chrome.storage.local.get('sendRecords');
-      const text = JSON.stringify(sendRecords).replace(
-        /"startedAt":"[^"]+"/,
-        `"startedAt":"${new Date(Date.now() - 300_000).toISOString()}"`,
-      );
-      await chrome.storage.local.set({ sendRecords: JSON.parse(text) as unknown });
-    });
+    await fiveMinutesLater(popup);
     await popup.close();
     popup = await openPopup(context, extensionId);
     await expect(none()).toBeVisible();
@@ -590,13 +594,161 @@ test.describe('following and sending in a browser', () => {
     await expect.poll(() => sends(steam)).toBe(1);
     await page.click('#you_notready');
     await page.click('#trade_confirmbtn');
-    await expect(panel.getByText('This offer is being sent right now.')).toBeVisible();
+    // The page waits for what comes of the extension's own send, and sends nothing meanwhile.
+    await expect(panel.getByText('Sending the offer…')).toBeVisible();
+    expect(scene.steamPosts).toEqual([]);
     letGo();
+    await expect(panel.getByText(/may be out already/)).toBeVisible();
     await expect(popup.getByTestId('sale-view')).toHaveAttribute('data-stage', 'confirm');
     await page.click('#trade_confirmbtn');
     await page.waitForTimeout(500);
     expect(scene.steamPosts).toEqual([]);
     expect(sends(steam)).toBe(1);
+  });
+
+  test('a page of Steam’s opened while the extension is at the offer waits, and sends it once that came to nothing', async ({
+    context,
+    extensionId,
+    scene,
+    steam,
+  }) => {
+    await signInToSteam(context, steam);
+    await pairFromSite(context);
+    steam.send = 'refuse';
+    let letGo: () => void = () => undefined;
+    steam.holdSend = new Promise((resolve) => {
+      letGo = resolve;
+    });
+    await openPopup(context, extensionId);
+    await expect.poll(() => sends(steam)).toBe(1);
+    const page = await context.newPage();
+    await page.goto(STUB_TRADE_URL);
+    const panel = page.locator('#floatline-trade-offer-panel');
+    await expect(panel.getByText('The extension is at this offer now.')).toBeVisible();
+    await expect(panel.getByTestId('panel-send')).toHaveCount(0);
+    await page.click('#you_notready');
+    await page.click('#trade_confirmbtn');
+    await page.waitForTimeout(500);
+    expect(scene.steamPosts).toEqual([]);
+
+    letGo();
+    // Nobody loads the page again: it asks by itself, and is made ready.
+    await expect(panel.locator('[data-check="item"]')).toHaveAttribute('data-state', 'pass');
+    scene.sendAnswer = {
+      status: 200,
+      body: { tradeofferid: '7300000009', needs_mobile_confirmation: true },
+    };
+    await panel.getByTestId('panel-send').click();
+    await expect(panel.getByText(/Offer sent and reported/)).toBeVisible();
+    expect(scene.steamPosts).toEqual(['/tradeoffer/new/send']);
+    expect(sends(steam)).toBe(1);
+  });
+
+  test('a page of Steam’s keeps saying that the offer went out, though it had asked about another try before', async ({
+    context,
+    extensionId,
+    scene,
+    steam,
+  }) => {
+    await signInToSteam(context, steam);
+    await pairFromSite(context);
+    // Steam refused the extension's own send: the next is the seller's.
+    steam.send = 'refuse';
+    const popup = await openPopup(context, extensionId);
+    await expect.poll(() => sends(steam)).toBe(1);
+    await followEnds(popup);
+    await fiveMinutesLater(popup);
+    const page = await context.newPage();
+    await page.goto(STUB_TRADE_URL);
+    const panel = page.locator('#floatline-trade-offer-panel');
+    await expect(panel.locator('[data-check="item"]')).toHaveAttribute('data-state', 'pass');
+
+    // Pressed in the popup, which Steam is slow with, and on the page: that one waits, and asks again.
+    let letGo: () => void = () => undefined;
+    steam.holdSend = new Promise((resolve) => {
+      letGo = resolve;
+    });
+    await popup.getByTestId(`send-${STUB_ORDERS.toSend}`).click();
+    await expect.poll(() => sends(steam)).toBe(2);
+    await panel.getByTestId('panel-send').click();
+    await expect(panel.getByText('This offer is being sent right now.')).toBeVisible();
+    letGo();
+    await followEnds(popup);
+    // Steam refused that one too, so the seller sends it on Steam's page after all.
+    scene.sendAnswer = {
+      status: 200,
+      body: { tradeofferid: '7300000009', needs_mobile_confirmation: true },
+    };
+    await page.click('#trade_confirmbtn');
+    await expect(panel.getByText(/Offer sent and reported/)).toBeVisible();
+    await page.waitForTimeout(2_500);
+    await expect(panel.getByText(/Offer sent and reported/)).toBeVisible();
+    expect(scene.steamPosts).toEqual(['/tradeoffer/new/send']);
+  });
+
+  test('a press the browser stopped the extension in the middle of is over: the popup says so, and offers it again', async ({
+    context,
+    extensionId,
+    steam,
+  }) => {
+    await signInToSteam(context, steam);
+    await pairFromSite(context);
+    steam.holdSend = new Promise(() => undefined);
+    const popup = await openPopup(context, extensionId);
+    await expect.poll(() => sends(steam)).toBe(1);
+    await popup.getByTestId('sale-send').click();
+    const waits = popup.getByRole('button', { name: 'Sending' });
+    await expect(waits).toBeDisabled();
+    await stopSettledWorker(context);
+    await expect(popup.getByTestId('popup-notice')).toContainText('The extension did not finish.');
+    await expect(waits).toHaveCount(0);
+    expect(sends(steam)).toBe(1);
+  });
+
+  test('paused in the settings it sends nothing, its button says so, and Resume sends what waited', async ({
+    context,
+    extensionId,
+    stub,
+    steam,
+  }) => {
+    const { salesToFollow, popup: selling } = stub;
+    stub.salesToFollow = [];
+    stub.popup = { ...selling, sales: [] };
+    await signInToSteam(context, steam);
+    await pairFromSite(context);
+    const popup = await openPopup(context, extensionId);
+    await popup.getByTestId('settings-toggle').click();
+    await popup.getByTestId('pause').click();
+    await expect(popup.getByTestId('pause')).toHaveText('Resume sending');
+    const button = () =>
+      popup.evaluate(async () => [
+        await chrome.action.getBadgeText({}),
+        await chrome.action.getTitle({}),
+      ]);
+    await expect.poll(button).toEqual(['II', 'You paused sending']);
+
+    stub.salesToFollow = salesToFollow;
+    stub.popup = selling;
+    await popup.getByTestId('settings-toggle').click();
+    await popup.reload();
+    await followEnds(popup);
+    await expect(popup.getByTestId('sale-view')).toContainText('You paused sending until');
+    expect(sends(steam)).toBe(0);
+    await popup.getByTestId('back').click();
+    await popup.getByTestId('resume').click();
+    await expect.poll(() => sends(steam)).toBe(1);
+    await expect(popup.getByTestId('paused')).toHaveCount(0);
+    await expect.poll(button).toEqual(['2', '2 offers to send or confirm']);
+    const told = () =>
+      popup.evaluate(
+        () =>
+          new Promise<string[]>((resolve) => {
+            chrome.notifications.getAll((all) => {
+              resolve(Object.keys(all).sort());
+            });
+          }),
+      );
+    await expect.poll(told).toContain('confirm:FL-7K2M9Q');
   });
 
   test('a lost answer and a browser restart never make a second offer', async ({

@@ -12,7 +12,7 @@
  *   send, and the agent reads Steam's own answer: the offer's id and whether the Steam app must
  *   confirm it, or whether that answer rules out that an offer was made;
  * - or, told to hold because an offer for the sale may be out already, puts nothing in the offer and
- *   lets nothing be sent from this page.
+ *   lets nothing be sent from this page, until it is told to prepare one after all.
  *
  * It never reads `g_sessionID`, a cookie or anything of the seller's login, and never sends
  * anything anywhere itself: Steam's page does the sending, with Steam's own request.
@@ -98,7 +98,7 @@ export function startTradeOfferAgent(): void {
   let itemState: ItemState = 'adding';
   let lastPosted = '';
   let guarded = false;
-  /** An offer for this sale may be out already: whatever is pressed here, nothing is sent. */
+  /** An offer for this sale may be out already, or on its way: whatever is pressed here, nothing is sent. */
   let held = false;
   /** Steam's own send, pressed and held until the panel says whether it goes. */
   let waiting: { readonly send: () => void; readonly stop: () => void } | null = null;
@@ -270,6 +270,7 @@ export function startTradeOfferAgent(): void {
           return;
         }
         expected = message.expected;
+        held = false;
         guardSending();
         writeMessage(message.message);
         void addItem(message.expected.assetId).then(postObservation);

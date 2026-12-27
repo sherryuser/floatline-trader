@@ -33,7 +33,8 @@ import {
   CS2_TRADABLE_CONTEXT,
   offerMessage,
 } from '../sale/checks.ts';
-import { MAY_BE_OUT, SALE_ENDED, TRIED_BEFORE } from '../sale/send-answer.ts';
+import { waitsForPause as waitsForTheEnd } from '../sale/pause.ts';
+import { MAY_BE_OUT, TRIED_BEFORE } from '../sale/send-answer.ts';
 import { NOT_A_TRADE_LINK, steamTradeLink } from '../sale/trade-link.ts';
 import type {
   ByHandEnd,
@@ -48,6 +49,8 @@ import type {
   SteamAccountState,
 } from '../messages.ts';
 import { CHANGED_KEYS } from '../messages.ts';
+import { canceledNotice, confirmNotice, notSentNotice } from './notices.ts';
+import type { BrowserNotice } from './notices.ts';
 import type { SteamSignIn } from './steam/answers.ts';
 import type { Sealed, SteamSecret } from './steam/sealed.ts';
 import {
@@ -74,7 +77,7 @@ export interface TradingStorage {
   writeLocal(key: string, value: unknown): Promise<void>;
   readSession(key: string): Promise<unknown>;
   writeSession(key: string, value: unknown): Promise<void>;
-  notify(id: string, title: string, message: string): Promise<void>;
+  notify(notice: BrowserNotice): Promise<void>;
 }
 
 /** What an addition hears of this module's work with Steam (`Addition` in `worker.ts`); no build of this repository has one. */
@@ -120,6 +123,10 @@ export interface TradingDeps {
   /** Resolves this many milliseconds from now. */
   readonly wait: (ms: number) => Promise<void>;
   readonly watch: SteamWatch | null;
+  /** Until when the seller paused the sending; null when they did not, or it is over. */
+  readonly pausedUntil: () => Promise<string | null>;
+  /** Whether the seller wants to be told of an offer to confirm. */
+  readonly tellsToConfirm: () => Promise<boolean>;
 }
 
 export const TRADING_KEYS = {
@@ -131,6 +138,8 @@ export const TRADING_KEYS = {
   followView: CHANGED_KEYS.follow,
   /** In session storage: the place Steam's session was last read from, and whether it has ended. */
   sessionMemory: 'steamSessionMemory',
+  /** In session storage: how far Steam's clock is ahead of this machine's, as its last answer told. */
+  steamAhead: 'steamClockAhead',
   /** In session storage: whether the last look at Steam left the sent offers for the seller to read. */
   sellerMaySay: 'sellerMaySay',
   /** In session storage: when Open Steam was last pressed, until the session is found again. */
@@ -219,13 +228,19 @@ const steamAccountSchema = z.enum([
 
 const toldNotSentSchema = z.record(z.string(), z.array(z.string()));
 
-/** Why nothing went that is no news: one is going or went already, or Floatline waits for none. */
+/** Why nothing went that is no news: one is going or went already, the seller paused it, or Floatline waits for none. */
 const NOT_TOLD: ReadonlySet<SendFailure> = new Set([
   'busy',
+  'paused',
   'already_sent',
   'not_to_send',
   'not_paired',
 ]);
+
+/** The worker's own work came to nothing here, and a press is what the offer waits for; or a press was first. */
+const LEFT_TO_A_PRESS: ReadonlySet<SendFailure> = new Set(['needs_click', 'busy', 'paused']);
+/** How long a press waits for the worker's own work: Steam may never answer it, and until then nothing else goes for that sale. */
+const PRESS_WAITS_MS = 20_000;
 
 const sessionMemorySchema = z.object({
   source: z.string().nullable(),
@@ -274,6 +289,11 @@ function mayRetry(account: SteamNotReady): boolean {
 }
 
 const BEING_SENT: Problem = { message: 'This offer is being sent right now.', retry: false };
+/** Said while the worker is at a sale's offer, which it may be sending or only looking at. */
+export const AT_WORK: Problem = {
+  message: 'The extension is at this offer now. One moment.',
+  retry: false,
+};
 const NONE_WAS_MADE = 'The last try made no offer. Try again.';
 const LAST_ONE_ENDED = 'The last offer ended. Send again.';
 
@@ -350,6 +370,15 @@ export function createTrading(deps: TradingDeps) {
     },
   });
 
+  /** Whether the seller has paused the sending, and this sale can wait for its end (`sale/pause.ts`). */
+  async function waitsForPause(sendBy: string | null): Promise<boolean> {
+    const now = deps.now();
+    // Until Steam has answered once, this machine's own clock.
+    const ahead = z.number().safeParse(await storage.readSession(TRADING_KEYS.steamAhead));
+    const trueTime = new Date(now.getTime() + (ahead.success ? ahead.data : 0));
+    return waitsForTheEnd(await deps.pausedUntil(), sendBy, now, trueTime);
+  }
+
   async function setAccount(state: SteamAccountState): Promise<void> {
     await storage.writeSession(TRADING_KEYS.steamAccount, state);
   }
@@ -388,6 +417,10 @@ export function createTrading(deps: TradingDeps) {
         await setAccount('found');
         await storage.writeSession(TRADING_KEYS.sellerMaySay, false);
         await storage.writeSession(TRADING_KEYS.steamOpenedAt, null);
+        const { serverTime } = offers.value;
+        if (serverTime !== null) {
+          await storage.writeSession(TRADING_KEYS.steamAhead, serverTime - readAt);
+        }
         return { ok: true, session, offers: { ...offers.value, readAt } };
       }
       if (offers.failure.kind !== 'session_ended') {
@@ -667,7 +700,7 @@ export function createTrading(deps: TradingDeps) {
     const checked = await steamSession(list.steamId);
     if (!checked.ok) {
       for (const sale of list.sales) {
-        if (sale.step !== 'send') continue;
+        if (sale.step !== 'send' || (await waitsForPause(sale.sendBy))) continue;
         await tellNotSent(sale, await steamNotSent(sale.orderId, checked), list.sales);
       }
       return;
@@ -828,8 +861,8 @@ export function createTrading(deps: TradingDeps) {
   }
 
   /**
-   * What the worker does by itself once it has looked: sends each offer that waits, and cancels those
-   * a sale says to cancel. The seller confirms each offer in the Steam app.
+   * What the worker does by itself once it has looked: sends each offer that waits, unless the seller has
+   * paused that, and cancels those a sale says to cancel. The seller confirms each offer in the Steam app.
    */
   async function sendAndCancel(
     sales: readonly ExtensionSaleToFollow[],
@@ -837,7 +870,8 @@ export function createTrading(deps: TradingDeps) {
   ): Promise<void> {
     for (const sale of sales) {
       if (sale.step === 'send') {
-        const outcome = await sendLocked(sale.orderId, 'automatic');
+        if (await waitsForPause(sale.sendBy)) continue;
+        const outcome = await sendByItself(sale.orderId);
         if (outcome.state === 'sent') followAgain = true;
         else await tellNotSent(sale, outcome, sales);
       } else if (sale.step === 'cancel_offer') {
@@ -875,7 +909,7 @@ export function createTrading(deps: TradingDeps) {
       [orderId]: [...before, outcome.reason],
     });
     const why = waits ? ((await views())[orderId]?.problem ?? outcome.problem) : outcome.problem;
-    await storage.notify(`not-sent:${orderId}`, 'Offer not sent', `${reference}: ${why.message}`);
+    await storage.notify(notSentNotice(reference, why.message));
   }
 
   /**
@@ -990,6 +1024,8 @@ export function createTrading(deps: TradingDeps) {
   // Sending.
 
   const sending = new Set<string>();
+  /** Of those, what the worker does by itself, with what will come of it: a press waits for that. */
+  const byItself = new Map<string, Promise<SendOutcome>>();
 
   function notSent(reason: SendFailure, problem: Problem, fallback: Fallback = null): SendOutcome {
     return { state: 'not_sent', reason, problem, fallback };
@@ -1061,6 +1097,7 @@ export function createTrading(deps: TradingDeps) {
    * is nothing to say it could not.
    */
   async function takeSellersWord(orderId: string): Promise<void> {
+    await ownWork(orderId);
     if (sending.has(orderId)) return;
     sending.add(orderId);
     try {
@@ -1098,11 +1135,18 @@ export function createTrading(deps: TradingDeps) {
     );
   }
 
+  /** Whether something is being done about this sale's offer now. */
+  function isAtWork(orderId: string): boolean {
+    return sending.has(orderId);
+  }
+
   /**
-   * Why the seller may not make this sale's offer by hand on Steam's page, or null: this worker is
-   * sending it, or an earlier attempt may have made one, and only the sent offers say.
+   * Why the seller may not make this sale's offer by hand on Steam's page, or null: a press is
+   * sending it, or an earlier attempt may have made one, and only the sent offers say. What the worker
+   * is doing about it by itself is waited for.
    */
   async function notByHand(orderId: string): Promise<Problem | null> {
+    await ownWork(orderId);
     return sending.has(orderId) ? BEING_SENT : earlierInTheWay(orderId);
   }
 
@@ -1159,7 +1203,9 @@ export function createTrading(deps: TradingDeps) {
       state: 'not_now',
       problem,
       fallback: 'sent_offers',
+      atWork: problem === BEING_SENT,
     });
+    await ownWork(orderId);
     if (sending.has(orderId)) return notNow(BEING_SENT);
     sending.add(orderId);
     try {
@@ -1227,16 +1273,8 @@ export function createTrading(deps: TradingDeps) {
       },
     });
     await noteProblem(sale, null, null);
-    if (confirmation !== 'none') {
-      await storage.notify(
-        `confirm:${sale.orderId}`,
-        confirmation === 'mobile'
-          ? 'Confirm in the Steam Mobile app'
-          : 'Confirm from Steam’s email',
-        confirmation === 'mobile'
-          ? `The offer for ${sale.reference} is sent. Confirm it in the Steam Mobile app.`
-          : `The offer for ${sale.reference} is sent. Confirm it from the email Steam sent you.`,
-      );
+    if (confirmation !== 'none' && (await deps.tellsToConfirm())) {
+      await storage.notify(confirmNotice(sale, tradeOfferId, confirmation));
     }
     return { state: 'sent', tradeOfferId, confirmation, already, report };
   }
@@ -1407,7 +1445,7 @@ export function createTrading(deps: TradingDeps) {
 
     // Written down when nothing but the request is left, before Steam is asked: after a restart
     // or a lost answer, this is what makes the worker look before it would ever send again.
-    const attempt: { startedAt: string; late: boolean } = { startedAt: '', late: false };
+    const attempt = { startedAt: '', late: false, paused: false };
     // The deadline is on Floatline's clock. This machine's may be wrong; Steam's, which came with
     // the sent offers, is taken for the true time, counted from when that read began: however long
     // it took, the time left is never taken for more than it is. Without Steam's time nothing is
@@ -1429,6 +1467,9 @@ export function createTrading(deps: TradingDeps) {
       assetId: sale.copy.assetId,
       message,
       justBefore: async () => {
+        // Paused since the worker began: its own send stops here, and a press is the seller's word.
+        attempt.paused = trigger === 'automatic' && (await waitsForPause(sale.sendBy));
+        if (attempt.paused) return false;
         const now = deps.now();
         attempt.late =
           sale.sendBy !== null &&
@@ -1464,6 +1505,9 @@ export function createTrading(deps: TradingDeps) {
     const failure = answer.failure;
     if (failure.kind === 'not_asked') {
       // Nothing went to Steam, so nothing was attempted: no record, and the next press may send.
+      if (attempt.paused) {
+        return notSent('paused', { message: 'You paused sending. Nothing was sent.', retry: true });
+      }
       if (attempt.late) {
         return remember(
           sale,
@@ -1664,12 +1708,30 @@ export function createTrading(deps: TradingDeps) {
     }
   }
 
+  /** The worker's own send, once it has looked. */
+  function sendByItself(orderId: string): Promise<SendOutcome> {
+    const work = sendLocked(orderId, 'automatic').finally(() => byItself.delete(orderId));
+    byItself.set(orderId, work);
+    return work;
+  }
+
+  /** What the worker's own work at a sale's offer comes to; null when it is at none, that failed, or it takes too long. */
+  async function ownWork(orderId: string): Promise<SendOutcome | null> {
+    const work = byItself.get(orderId);
+    if (work === undefined) return null;
+    return Promise.race([work.catch(() => null), deps.wait(PRESS_WAITS_MS).then(() => null)]);
+  }
+
   /**
    * The seller's Send, from the popup or the site: the one thing that sends a sale's offer again after a
-   * try, and one never tried goes at once. Follows at once after an offer went out.
+   * try, and one never tried goes at once. Pressed while the worker is at that offer by itself, what comes
+   * of that is the answer: one press asks Steam for one offer. Only where the worker would not send it
+   * without a press does this one go on. Follows at once after an offer went out.
    */
   async function send(orderId: string): Promise<SendOutcome> {
-    const outcome = await sendLocked(orderId, 'click');
+    const own = await ownWork(orderId);
+    const waited = own === null || (own.state === 'not_sent' && LEFT_TO_A_PRESS.has(own.reason));
+    const outcome = waited ? await sendLocked(orderId, 'click') : own;
     if (outcome.state === 'sent') await follow();
     return outcome;
   }
@@ -1812,7 +1874,7 @@ export function createTrading(deps: TradingDeps) {
     const item = sale.copy.marketHashName;
     await noteView(sale, { canceledItem: item });
     for (const offerId of offerIds) {
-      await storage.notify(`canceled:${offerId}`, 'Offer canceled', `${item}. ${SALE_ENDED}`);
+      await storage.notify(canceledNotice(sale.reference, offerId, item));
     }
   }
 
@@ -1894,6 +1956,8 @@ export function createTrading(deps: TradingDeps) {
     views,
     triedBefore,
     sentHere,
+    waitsForPause,
+    isAtWork,
     notByHand,
     startByHand,
     endByHand,

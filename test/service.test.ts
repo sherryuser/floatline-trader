@@ -11,6 +11,7 @@ import {
   STUB_TRADE_URL,
 } from '../src/api/stub.ts';
 import type { StubWorld } from '../src/api/stub.ts';
+import type { BrowserNotice } from '../src/background/notices.ts';
 import { createService } from '../src/background/service.ts';
 import type { Platform, Sender } from '../src/background/service.ts';
 import { readSignInCookies } from '../src/background/steam/answers.ts';
@@ -26,7 +27,7 @@ function setup(options: { readonly reachable?: () => boolean } = {}) {
   const world = createStubWorld(NOW, DEVELOPMENT_EXTENSION_ID);
   const local = new Map<string, unknown>();
   const session = new Map<string, unknown>();
-  const notifications: { id: string; title: string; message: string }[] = [];
+  const notifications: BrowserNotice[] = [];
   const badges: string[] = [];
   const opened: string[] = [];
   const secrets = new Map<string, string>();
@@ -64,8 +65,8 @@ function setup(options: { readonly reachable?: () => boolean } = {}) {
     },
     openTabBehind: () => Promise.resolve(null),
     closeTabBehind: () => Promise.resolve(),
-    notify: (id, title, message) => {
-      notifications.push({ id, title, message });
+    notify: (notice) => {
+      notifications.push(notice);
       return Promise.resolve();
     },
     setBadge: (text) => {
@@ -283,7 +284,9 @@ describe('the popup', () => {
       paired: false,
       settings: {
         notifyItemSold: true,
+        notifyToConfirm: true,
         notifyBuyerAccepted: true,
+        notifyPaid: true,
         inventoryOverlay: true,
       },
       siteOrigin: SITE,
@@ -343,10 +346,75 @@ describe('notifications', () => {
       ],
     };
     await service.poll();
-    expect(notifications.map((item) => item.title).sort()).toEqual(['Buyer accepted', 'Item sold']);
-    expect(notifications.find((item) => item.title === 'Item sold')?.message).toBe(
-      'AK-47 | Wild Lotus, FL-ZZ2345.',
-    );
+    expect(notifications).toEqual([
+      {
+        id: 'accepted:FL-3HX8PN',
+        title: 'Buyer accepted',
+        message: 'AK-47 | Wild Lotus. $208.84 pays from 20 Nov.',
+        button: 'View sale',
+      },
+      {
+        id: 'sold:FL-ZZ2345',
+        title: 'Sold: AK-47 | Wild Lotus',
+        message: 'Sending the offer now. You get $208.84.',
+        button: 'View sale',
+      },
+    ]);
+  });
+
+  it('tells of the first sale of a seller who had none open, and not of those a new connection finds', async () => {
+    const { service, world, notifications, local } = setup();
+    const { sales } = world.popup;
+    world.salesToFollow = [];
+    world.popup = { ...world.popup, sales: [] };
+    const pairs = { kind: 'pair', code: STUB_PAIRING_CODE, replace: false } as const;
+    await service.handle(pairs, extensionPage);
+    await service.poll();
+    world.popup = { ...world.popup, sales: sales.slice(0, 1) };
+    await service.poll();
+    await service.poll();
+    expect(notifications.map((notice) => notice.id)).toEqual(['sold:FL-7K2M9Q']);
+    await service.handle({ kind: 'disconnect' }, extensionPage);
+    expect(local.has('knownSaleStates')).toBe(false);
+    world.popup = { ...world.popup, sales };
+    world.pairingCodes.add(STUB_PAIRING_CODE);
+    await service.handle(pairs, extensionPage);
+    expect(notifications).toHaveLength(1);
+  });
+
+  it('tells once that a sale it had followed is paid, with the amount, and not of one it never saw', async () => {
+    const { service, world, notifications } = await paired();
+    world.salesToFollow = [];
+    const [first, ...rest] = [...world.popup.sales].reverse();
+    if (first === undefined) throw new Error('fixture');
+    const paid = { ...first, state: { state: 'paid' as const, paidAt: NOW.toISOString() } };
+    const unseen = { ...paid, orderId: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d' };
+    world.popup = { ...world.popup, sales: rest, paidLately: [paid, unseen] };
+    await service.poll();
+    await service.poll();
+    expect(notifications).toEqual([
+      {
+        id: 'paid:FL-M9TB4E',
+        title: 'Paid: +$116.41',
+        message: 'Steam’s protection ended for AK-47 | Bloodsport. The money is in your balance.',
+        button: 'View sale',
+      },
+    ]);
+  });
+
+  it('opens the sale on Floatline, or Steam, on a press; an id it does not know opens nothing', async () => {
+    const { service, opened } = await paired();
+    await service.noticePressed('sold:FL-7K2M9Q');
+    await service.noticePressed('canceled:FL-7K2M9Q:7300000002');
+    await service.noticePressed('hidden:steam');
+    // What an earlier version left in the browser's list; Steam that refuses the sign-in, which its page does not mend.
+    await service.noticePressed(`sold:${STUB_ORDERS.toSend}`);
+    await service.noticePressed('hidden');
+    expect(opened).toEqual([
+      `${SITE}/list?sale=FL-7K2M9Q`,
+      `${SITE}/list?sale=FL-7K2M9Q`,
+      'https://steamcommunity.com/login/home/?goto=my%2Ftradeoffers',
+    ]);
   });
 
   it('stays quiet when the seller turned them off', async () => {
@@ -357,18 +425,22 @@ describe('notifications', () => {
         kind: 'settings',
         settings: {
           notifyItemSold: false,
+          notifyToConfirm: false,
           notifyBuyerAccepted: false,
+          notifyPaid: false,
           inventoryOverlay: true,
         },
       },
       extensionPage,
     );
-    const first = world.popup.sales[0];
-    if (first === undefined) throw new Error('fixture');
+    const [first, , , protection] = world.popup.sales;
+    if (first === undefined || protection === undefined) throw new Error('fixture');
+    const paid = { ...protection, state: { state: 'paid' as const, paidAt: NOW.toISOString() } };
     world.popup = {
       ...world.popup,
+      paidLately: [paid],
       sales: [
-        ...world.popup.sales,
+        ...world.popup.sales.filter((sale) => sale !== protection),
         { ...first, orderId: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4e', reference: 'FL-ZZ2346' },
       ],
     };
@@ -541,7 +613,9 @@ describe('the inventory overlay', () => {
         kind: 'settings',
         settings: {
           notifyItemSold: true,
+          notifyToConfirm: true,
           notifyBuyerAccepted: true,
+          notifyPaid: true,
           inventoryOverlay: false,
         },
       },

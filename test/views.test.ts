@@ -14,6 +14,7 @@ import {
   renderTileDecoration,
 } from '../src/steam/inventory/overlay-view.ts';
 import { renderTradePanel } from '../src/steam/trade-offer/panel-view.ts';
+import { formatTime } from '../src/ui/format.ts';
 
 const NOW = new Date('2026-11-20T12:00:00Z');
 const SITE = 'https://floatline.test';
@@ -36,6 +37,7 @@ const noActions: PopupActions = {
   keep: () => undefined,
   disconnect: () => undefined,
   saveSettings: () => undefined,
+  pause: () => undefined,
 };
 
 type Paired = Extract<PopupState, { paired: true }>;
@@ -54,6 +56,8 @@ const pairedState: Paired = {
   sentHere: [],
   renewing: false,
   browser: 'Chrome on macOS',
+  pausedUntil: null,
+  waiting: [],
 };
 
 const notLinked: PopupState = {
@@ -206,10 +210,37 @@ describe('the popup', () => {
     const switches = [...settings.querySelectorAll('[role="switch"]')];
     expect(switches.map((one) => one.getAttribute('aria-label'))).toEqual([
       'A skin sold',
+      'Offer to confirm in the Steam app',
       'Buyer accepted',
+      'Paid to your balance',
       'Float and price on my inventory',
     ]);
     expect(draw().querySelectorAll('[role="radio"], [role="switch"]')).toHaveLength(0);
+  });
+
+  it('says that the seller paused the sending and until when, with the way out of it, and which sale does not wait', () => {
+    const pressed: boolean[] = [];
+    const actions = { ...noActions, pause: (on: boolean) => pressed.push(on) };
+    const pausedUntil = new Date(NOW.getTime() + 3_600_000).toISOString();
+    const until = formatTime(new Date(pausedUntil));
+    const press = (popup: HTMLElement, testId: string) => {
+      popup.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.click();
+    };
+    press(draw({}, 'settings', actions), 'pause');
+    const paused = { pausedUntil, waiting: [toSend.orderId] };
+    const popup = draw(paused, 'overview', actions);
+    expect(statusOf(popup)).toBe('Paused');
+    expect(text(popup)).toContain(`You paused sending until ${until}.`);
+    expect(rowOf(popup, toSend)).toContain('Paused');
+    expect(rowOf(popup, sent)).toContain('Confirm in app');
+    press(popup, 'resume');
+    press(draw(paused, 'settings', actions), 'pause');
+    expect(pressed).toEqual([true, false, false]);
+    const one = draw(paused, { sale: toSend.orderId });
+    expect(statusOf(one)).toBe('Paused');
+    expect(text(one)).toContain(`You paused sending until ${until}.`);
+    // One whose time to send would run out does not wait, and goes all the same.
+    expect(rowOf(draw({ pausedUntil }), toSend)).toContain('Sending');
   });
 
   it('says the worst thing that stands in the way of the sales, with one way out of it', () => {

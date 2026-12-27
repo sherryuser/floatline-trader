@@ -137,6 +137,7 @@ function siteReason(reason: SendFailure): SiteSendFailure {
     case 'steam_unavailable':
     case 'other_offer_open':
     case 'needs_click':
+    case 'paused':
     case 'checks_failed':
       return 'failed';
   }

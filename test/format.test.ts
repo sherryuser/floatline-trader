@@ -3,7 +3,6 @@ import { readTypedCode } from '../src/sale/pairing-code.ts';
 import {
   formatAgo,
   formatCountdown,
-  formatDeduction,
   formatFloat,
   formatHoursLeft,
   formatMoney,
@@ -20,7 +19,6 @@ describe('amounts', () => {
     expect(formatMoney(usd('176585'))).toBe('$1,765.85');
     expect(formatMoney(usd('5'))).toBe('$0.05');
     expect(formatMoney(usd('900719925474099312'))).toBe('$9,007,199,254,740,993.12');
-    expect(formatDeduction(usd('1207'))).toBe('−$12.07');
   });
 
   it('add up in one currency only', () => {

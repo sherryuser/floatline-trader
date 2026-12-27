@@ -57,14 +57,82 @@ function placeHost(host: HTMLElement): void {
   else document.body.prepend(host);
 }
 
-async function start(): Promise<void> {
+/** Between two questions about an offer the worker is at. */
+const ASK_AGAIN_MS = 2_000;
+
+interface PageSale {
+  readonly sale: ExtensionSaleToSend;
+  /** Why nothing may be sent from this page; null when it may. */
+  readonly notNow: string | null;
+  /** The worker is at this offer now, and that is why. */
+  readonly atWork: boolean;
+}
+
+/** No sale waits for an offer from this page; or, where Floatline could not say, why, and whether it may soon. */
+interface NoSale {
+  readonly sale: null;
+  readonly notNow: string | null;
+  readonly again: boolean;
+}
+
+/** The sale this page is for. */
+async function askForSale(): Promise<PageSale | NoSale> {
   const answer: unknown = await ask({ kind: 'trade_page_sale', pageUrl: location.href });
   const sale = field(answer, 'sale');
+  const problem = field(answer, 'notNow');
+  const message = field(problem, 'message');
+  const notNow = typeof message === 'string' ? message : null;
   // The worker's answer, read as lightly as serves: the fields the panel acts on, checked.
-  if (!isSaleToPrepare(sale)) return;
-  const notNow = field(field(answer, 'notNow'), 'message');
-  if (typeof notNow === 'string') hold(sale, notNow);
-  else run(sale);
+  if (!isSaleToPrepare(sale)) {
+    return { sale: null, notNow, again: field(problem, 'retry') === true };
+  }
+  return { sale, notNow, atWork: field(answer, 'atWork') === true };
+}
+
+/** The extension was updated or turned off under this page. */
+const NO_ANSWER = 'The extension did not answer. Reload this page, then send.';
+
+/**
+ * Asks again for as long as the worker is at the offer, or Floatline does not say. The sale once this page may send it;
+ * null when it may not, or once `isOver`: the seller has gone on by another press.
+ */
+async function whenFree(
+  say: (why: string) => void,
+  isOver: () => boolean = () => false,
+): Promise<ExtensionSaleToSend | null> {
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+    if (isOver()) return null;
+    const next = await askForSale().catch(() => null);
+    if (isOver()) return null;
+    if (next === null) {
+      say(NO_ANSWER);
+      return null;
+    }
+    if (next.sale === null) {
+      say(next.notNow ?? 'Floatline no longer waits for this offer. Look at your sent offers.');
+      if (!next.again) return null;
+      continue;
+    }
+    if (next.notNow === null) return next.sale;
+    say(next.notNow);
+    if (!next.atWork) return null;
+  }
+}
+
+async function start(): Promise<void> {
+  const first = await askForSale();
+  if (first.sale === null) return;
+  if (first.notNow === null) {
+    run(first.sale);
+    return;
+  }
+  const held = hold(first.sale, first.notNow);
+  if (!first.atWork) return;
+  const sale = await whenFree(held.say);
+  if (sale === null) return;
+  held.letGo();
+  run(sale);
 }
 
 function isSaleToPrepare(value: unknown): value is ExtensionSaleToSend {
@@ -82,22 +150,37 @@ function isSaleToPrepare(value: unknown): value is ExtensionSaleToSend {
   );
 }
 
-/** Steam's page is for a sale whose offer may be out already: nothing is prepared or sent here. */
-function hold(sale: ExtensionSaleToSend, why: string): void {
+/** Steam's page is for a sale whose offer may be out already, or on its way: nothing is prepared or sent here. */
+function hold(
+  sale: ExtensionSaleToSend,
+  why: string,
+): { readonly say: (why: string) => void; readonly letGo: () => void } {
   addBundledFonts(document);
   const { host, root } = createShadowHost(document, HOST_ID, css);
   placeHost(host);
-  root.append(renderHeldPanel(sale, why));
-  const ask = () => {
+  const mount = document.createElement('div');
+  root.append(mount);
+  const stage = createStage(mount);
+  const say = (words: string) => {
+    stage.draw(() => renderHeldPanel(sale, words));
+  };
+  say(why);
+  const askToHold = () => {
     tradeOfferBridge.toAgent(window, { kind: 'hold' });
   };
   // The agent may start after this script, and Steam's own send after both: until it stands guard.
-  const retry = setInterval(ask, 500);
+  const retry = setInterval(askToHold, 500);
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;
     if (tradeOfferBridge.openToPanel(event.data)?.kind === 'holding') clearInterval(retry);
   });
-  ask();
+  askToHold();
+  return {
+    say,
+    letGo: () => {
+      clearInterval(retry);
+    },
+  };
 }
 
 /** The seller's send on this page: with the worker, then with Steam. One at a time. */
@@ -119,6 +202,8 @@ function run(sale: ExtensionSaleToSend): void {
   const stage = createStage(mount);
   let phase: PanelPhase = { phase: 'waiting' };
   let attempt: Attempt = { state: 'none' };
+  /** How often the seller has pressed send here. */
+  let presses = 0;
   /** What the page last showed. */
   let seen: TradeOfferObservation | null = null;
   // Steam's own Make Offer, held by reference now: a click counts only on this very node.
@@ -159,6 +244,7 @@ function run(sale: ExtensionSaleToSend): void {
 
   /** The agent stands ready to send: the worker's word first, and the attempt written down there. */
   const askToGo = () => {
+    presses += 1;
     attempt = { state: 'asking' };
     phase = { phase: 'sending' };
     const stay = (why: PanelPhase) => {
@@ -177,14 +263,29 @@ function run(sale: ExtensionSaleToSend): void {
             tradeOfferBridge.toAgent(window, { kind: 'go' });
           } else if (answer.fallback === 'sent_offers') {
             stay({ phase: 'held', message: answer.problem.message });
+            if (answer.atWork) void sendsOnceFree();
           } else notNow(`${answer.problem.message} Nothing was sent.`);
         },
         () => {
-          // The extension was updated or turned off under this page.
-          notNow('The extension did not answer. Reload this page, then send.');
+          notNow(NO_ANSWER);
         },
       )
       .then(draw);
+  };
+
+  /** Another press is sending this offer: when that came to nothing, this page may send it after all. */
+  const sendsOnceFree = async () => {
+    const press = presses;
+    const free = await whenFree(
+      (message) => {
+        phase = { phase: 'held', message };
+        draw();
+      },
+      () => press !== presses,
+    );
+    if (free === null) return;
+    phase = { phase: 'not_now', message: 'It did not go out. Send it here.', observation: seen };
+    draw();
   };
 
   /** What came of the send, told to the worker; false when there was none for the page to speak of. */

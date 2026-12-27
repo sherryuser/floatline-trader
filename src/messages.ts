@@ -16,14 +16,19 @@ import type {
 
 export const settingsSchema = z.object({
   notifyItemSold: z.boolean(),
+  // The two that came later: a browser that kept the others' choices keeps them.
+  notifyToConfirm: z.boolean().default(true),
   notifyBuyerAccepted: z.boolean(),
+  notifyPaid: z.boolean().default(true),
   inventoryOverlay: z.boolean(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
 export const DEFAULT_SETTINGS: Settings = {
   notifyItemSold: true,
+  notifyToConfirm: true,
   notifyBuyerAccepted: true,
+  notifyPaid: true,
   inventoryOverlay: true,
 };
 
@@ -40,6 +45,8 @@ export const requestSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('disconnect') }),
   z.object({ kind: z.literal('settings'), settings: settingsSchema }),
+  /** Pauses the sending for an hour from now, or ends the pause. */
+  z.object({ kind: z.literal('pause'), on: z.boolean() }),
   z.object({ kind: z.literal('alert_seen'), orderId: uuid }),
   z.object({ kind: z.literal('open_sale'), orderId: uuid }),
   /** The seller, asked in the popup, saw no offer for the sale among their sent ones: `open_sale` again. */
@@ -115,6 +122,10 @@ export type PopupState =
       readonly renewing: boolean;
       /** This browser, as Floatline names it to the seller: "Chrome on macOS". */
       readonly browser: string;
+      /** Until when the seller paused the sending; null when they did not, or it is over. */
+      readonly pausedUntil: string | null;
+      /** The sales whose offer waits for that, by order id. */
+      readonly waiting: readonly string[];
     };
 
 /**
@@ -126,6 +137,7 @@ export const CHANGED_KEYS = {
   follow: 'followView',
   steam: 'steamAccount',
   renewal: 'steamSight',
+  pause: 'pausedUntil',
 } as const;
 
 /** Whether Steam is signed in, in this browser, as the account Floatline knows the seller by. */
@@ -181,6 +193,8 @@ export type SendFailure =
   | 'already_sent'
   | 'wait'
   | 'needs_click'
+  /** The seller paused the sending while the worker was at it: nothing was asked of Steam. */
+  | 'paused'
   | 'steam_would_hold'
   | 'checks_failed'
   | 'steam_refused'
@@ -205,8 +219,14 @@ export type SendOutcome =
 /** Whether a send from Steam's own page may go. `startedAt` names the attempt written down. */
 export type ByHandStart =
   | { readonly state: 'go'; readonly startedAt: string }
-  /** `fallback`: an offer for the sale may be out already, and Steam's sent offers say. */
-  | { readonly state: 'not_now'; readonly problem: Problem; readonly fallback: Fallback };
+  | {
+      readonly state: 'not_now';
+      readonly problem: Problem;
+      /** `sent_offers`: an offer for the sale may be out already, and Steam's sent offers say. */
+      readonly fallback: Fallback;
+      /** The worker is at this sale's offer now, and that alone is why not: worth asking again. */
+      readonly atWork: boolean;
+    };
 
 export type CancelOutcome =
   | { readonly state: 'cancelled'; readonly report: ReportOutcome }
@@ -300,6 +320,7 @@ export interface Responses {
   /** `confirmed` false: Floatline could not be told, so the token may still be live there. */
   disconnect: { readonly confirmed: boolean };
   settings: { readonly done: true };
+  pause: { readonly done: true };
   alert_seen: { readonly done: true };
   /** `fallback`: an offer for the sale may be out already, and Steam's sent offers say. */
   open_sale: SaleOpened;
@@ -307,7 +328,10 @@ export interface Responses {
   /** `notNow`: the page is for this sale, whose offer is not to be made by hand now, and why. */
   trade_page_sale: {
     readonly sale: ExtensionSaleToSend | null;
+    /** Why nothing may be sent from the page; with no sale, why Floatline could not say whether there is one. */
     readonly notNow: Problem | null;
+    /** The worker is at this sale's offer now, and that alone is why not: worth asking again. */
+    readonly atWork: boolean;
   };
   by_hand_start: ByHandStart;
   by_hand_end: { readonly done: true };

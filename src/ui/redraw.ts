@@ -1,8 +1,8 @@
 /**
  * Draws a page anew under the user's hand. What changes is changed in place, and what is still the same thing stays the same
  * node: a press is a mouse down and a mouse up on one node, and a node replaced between the two takes no click. While a press
- * is under way nothing is drawn at all, so that nothing moves away from the pointer or under it; what came meanwhile is drawn
- * right after.
+ * is under way, for a few seconds at most, nothing is drawn at all, so that nothing moves away from the pointer or under it;
+ * what came meanwhile is drawn right after.
  */
 import { takeHandlers } from './dom.ts';
 
@@ -65,6 +65,8 @@ export function renew(before: Element, next: Element): void {
 
 /** How long after the button is let go a click may still come: from a finger it is not sent with the letting go. */
 const CLICK_COMES_WITHIN_MS = 100;
+/** No press is taken to last longer: a script of Steam's page can keep its end to itself, and the panel would stay as it was. */
+const PRESS_LASTS_AT_MOST_MS = 5_000;
 
 export interface Stage {
   /** Draws what `make` gives, now or once the press under way has ended. Asked twice meanwhile, the last one counts. */
@@ -101,10 +103,10 @@ export function createStage(mount: Element): Stage {
   }
 
   const begin = (event: Event) => {
-    // A script of the page cannot hold a panel still; and only the first button presses.
+    // A script of the page cannot begin a press; and only the first button presses.
     if (!event.isTrusted || (event instanceof MouseEvent && event.button !== 0)) return;
-    clearTimeout(ending);
     pressed = true;
+    end(PRESS_LASTS_AT_MOST_MS);
   };
   const letGo = (afterMs: number) => (event: Event) => {
     if (pressed && event.isTrusted) end(afterMs);
