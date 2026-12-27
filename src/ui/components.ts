@@ -44,10 +44,10 @@ export function dot(): HTMLElement {
   return h('span', { class: 'ext-dot', attrs: { 'aria-hidden': 'true' } });
 }
 
-export function wearBar(float: number, size: 'normal' | 'small' = 'normal'): HTMLElement {
+export function wearBar(float: number): HTMLElement {
   return h(
     'div',
-    { class: 'ext-wearbar', attrs: { 'data-size': size, 'aria-hidden': 'true' } },
+    { class: 'ext-wearbar', attrs: { 'aria-hidden': 'true' } },
     h('span'),
     h('span'),
     h('span'),

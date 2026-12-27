@@ -72,6 +72,8 @@ export const requestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('sent_offers_page') }),
   z.object({ kind: z.literal('report_cancelled'), orderId: uuid, tradeOfferId: steamNumber }),
   z.object({ kind: z.literal('inventory_overlay') }),
+  /** The seller made the panel on their Steam inventory its header alone, or whole again. */
+  z.object({ kind: z.literal('helper_small'), small: z.boolean() }),
   /** A tab shows Steam's API key page, with the warning on it or without: the toolbar's button says so there. */
   z.object({ kind: z.literal('key_page'), warns: z.boolean() }),
   /** Follow the seller's sales on Steam now (the popup asks when it opens). */
@@ -309,6 +311,8 @@ export type InventoryOverlayState =
       readonly state: 'answered';
       readonly inventory: ExtensionInventoryResponse;
       readonly siteOrigin: string;
+      /** Whether the panel for the clicked copy is its header alone, as the seller left it. */
+      readonly small: boolean;
     };
 
 export interface SaleOpened {
@@ -343,6 +347,7 @@ export interface Responses {
   sent_offers_page: SentOffersPageState;
   report_cancelled: ReportOutcome;
   inventory_overlay: InventoryOverlayState;
+  helper_small: { readonly done: true };
   key_page: { readonly done: true };
   follow: { readonly done: true };
   send_offer: SendOutcome;

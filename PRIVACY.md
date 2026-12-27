@@ -12,8 +12,8 @@ privacy page, for your account there.
   sale of yours is open, and for up to 14 days after one that ended with the buyer's money back.
 - **Your sales, your balance and how many listings you have for sale on Floatline**, for the popup, the toolbar's badge
   and the notifications.
-- **On your own Steam inventory page:** each CS2 item's id, color and picture, to show its float and price beside
-  it. On anyone else's it looks only at whose it is.
+- **On your own Steam inventory page:** each CS2 item's id, to show its float and price beside it. On anyone else's it looks
+  only at whose it is.
 - **On Steam's API key page:** whether there is a key, to warn you of a scam. Never the key itself; nothing of that page is
   kept or sent.
 
@@ -45,7 +45,7 @@ requirements.
 
 **Until you remove the extension:**
 
-- Your settings, and what you were told of already.
+- Your settings, whether you made the panel on your Steam inventory small, and what you were told of already.
 - What it sent for each sale, to which account, and what came of it, so that nothing is sent twice. What is older than 30 days
   goes the next time something is written here.
 - A report that Floatline could not be reached for, until it goes.
@@ -57,6 +57,7 @@ requirements.
 - Your SteamID, with what the toolbar's badge is made of.
 - Whether Steam is signed in as you, when the extension last reported to Floatline, and how far Steam's clock is from this
   computer's.
+- The browser's own number of a tab where you put the key page's warning away.
 
 Your Steam session id and access token are never written down. They are read when they are needed and dropped
 after. Removing the extension removes everything it kept.

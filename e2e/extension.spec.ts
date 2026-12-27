@@ -4,7 +4,7 @@ import { SITE_PATHS } from '../src/site-paths.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import {
   expect,
   fixture,
@@ -586,9 +586,9 @@ test.describe('the extension in a browser', () => {
       steam.locator('#floatline-inventory-bar').getByTestId('inventory-value'),
     ).toHaveText('$697.15');
     const listed = steam.locator('[id="730_2_41000000033"] .floatline-tile');
-    await expect(listed).toContainText('LISTED');
+    await expect(listed).toContainText('Listed');
     await expect(listed).toContainText('$482.95');
-    await expect(steam.locator('[id="730_2_41000000017"] .floatline-tile')).toContainText('SOLD');
+    await expect(steam.locator('[id="730_2_41000000017"] .floatline-tile')).toContainText('Sold');
     // No answer, nothing drawn: a copy the API has no figures for, and one it does not know.
     await expect(steam.locator('[id="730_2_41000000041"] .floatline-tile-foot')).toHaveCount(0);
     await expect(steam.locator('[id="730_2_41000000099"] .floatline-tile')).toHaveCount(0);
@@ -605,6 +605,56 @@ test.describe('the extension in a browser', () => {
       'href',
       'https://floatline.test/instant-sell',
     );
+  });
+
+  test('keeps the panel’s top level with the tiles’ box, open or small, with our line over the tiles, a higher one and none', async ({
+    context,
+  }) => {
+    await pairFromSite(context);
+    const steam = await context.newPage();
+    await steam.goto(INVENTORY);
+    await steam.locator('[id="730_2_41000000033"] .floatline-tile').waitFor();
+    await steam.click('[id="730_2_41000000025"]');
+    const panel = steam.locator('.inventory_page_right #floatline-inventory-side aside');
+    const top = async (of: Locator) => (await of.boundingBox())?.y ?? Number.NaN;
+    const apart = async () => (await top(panel)) - (await top(steam.locator('#inventories')));
+    const overTiles = async () =>
+      (await top(steam.locator('#inventories'))) -
+      (await top(steam.locator('.inventory_page_left')));
+
+    await expect.poll(apart).toBeCloseTo(0, 1);
+    expect(await overTiles()).toBeGreaterThan(20);
+    await panel.getByRole('button').click();
+    await expect(panel).toHaveAttribute('data-small', 'true');
+    await expect.poll(apart).toBeCloseTo(0, 1);
+
+    const line = steam.locator('#floatline-inventory-bar');
+    await line.evaluate((host) => (host.style.paddingBottom = '30px'));
+    await expect.poll(apart).toBeCloseTo(0, 1);
+    expect(await overTiles()).toBeGreaterThan(50);
+    await line.evaluate((host) => {
+      host.remove();
+    });
+    await expect.poll(apart).toBeCloseTo(0, 1);
+    expect(await overTiles()).toBeCloseTo(0, 1);
+  });
+
+  test('shows the panel in sight where Steam’s narrow page hides its column, and in the column again once there is one', async ({
+    context,
+  }) => {
+    await pairFromSite(context);
+    const steam = await context.newPage();
+    await steam.setViewportSize({ width: 440, height: 500 });
+    await steam.goto(INVENTORY);
+    await steam.locator('[id="730_2_41000000033"] .floatline-tile').waitFor();
+    await steam.click('[id="730_2_41000000025"]');
+    const list = steam
+      .locator('#floatline-inventory-side')
+      .getByRole('link', { name: 'List on Floatline · $214.20' });
+    await expect(list).toBeInViewport();
+    await steam.setViewportSize({ width: 1280, height: 720 });
+    await expect(steam.locator('.inventory_page_right #floatline-inventory-side')).toBeVisible();
+    await expect(list).toBeInViewport();
   });
 
   test('draws nothing on someone else’s inventory', async ({ context, stub }) => {

@@ -27,6 +27,14 @@ export function formatMoney(money: Money): string {
   );
 }
 
+/** "$482.95", and from a thousand on without its cents, cut and never rounded up: "$2,315". For where there is little room. */
+export function formatMoneyShort(money: Money): string {
+  const whole = BigInt(money.amount) / 100n;
+  if (whole < 1000n) return formatMoney(money);
+  const digits = { style: 'currency', currency: money.currency, maximumFractionDigits: 0 } as const;
+  return new Intl.NumberFormat('en-US', digits).format(whole);
+}
+
 /** The sum of amounts in one currency; null when there are none or the currencies differ. */
 export function sumMoney(amounts: readonly Money[]): Money | null {
   const first = amounts[0];
@@ -106,22 +114,17 @@ export const WEAR_NAMES: Readonly<Record<Wear, string>> = {
   BS: 'Battle-Scarred',
 };
 
-const WEAR_BY_NAME = new Map(Object.entries(WEAR_NAMES).map(([key, name]) => [name, key]));
+const WEARS: readonly Wear[] = ['FN', 'MW', 'FT', 'WW', 'BS'];
 
-/**
- * A market hash name in its parts: "StatTrak™ AK-47 | Wild Lotus (Minimal Wear)" is the skin
- * "Wild Lotus" of "StatTrak™ AK-47", Minimal Wear.
- */
-export function nameParts(name: string): {
-  readonly skin: string;
-  readonly weapon: string | null;
-  readonly wearName: string | null;
+/** A market hash name without its wear, and that: "AK-47 | Wild Lotus (Minimal Wear)" is "AK-47 | Wild Lotus", MW. */
+export function nameParts(marketHashName: string): {
+  readonly name: string;
+  readonly wear: Wear | null;
 } {
-  const wearMatch = /\s\(([^()]+)\)$/.exec(name);
-  const wearName =
-    wearMatch?.[1] !== undefined && WEAR_BY_NAME.has(wearMatch[1]) ? wearMatch[1] : null;
-  const bare = wearName === null ? name : name.slice(0, name.length - wearName.length - 3);
-  const [weapon, ...skin] = bare.split(' | ');
-  if (skin.length === 0 || weapon === undefined) return { skin: bare, weapon: null, wearName };
-  return { skin: skin.join(' | '), weapon, wearName };
+  const inBrackets = /\s\(([^()]+)\)$/.exec(marketHashName);
+  const wear = WEARS.find((one) => WEAR_NAMES[one] === inBrackets?.[1]) ?? null;
+  return {
+    name: wear === null ? marketHashName : marketHashName.slice(0, inBrackets?.index),
+    wear,
+  };
 }

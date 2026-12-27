@@ -279,7 +279,7 @@ export function renderWelcome(
           'ul',
           { class: 'sure-list' },
           sure('lock', 'No Steam password or API key'),
-          sure('check', 'Acts only for your Floatline sales'),
+          sure('check', 'Trades only for your Floatline sales'),
           sure('check', 'Pause or remove it any time'),
         ),
       ),

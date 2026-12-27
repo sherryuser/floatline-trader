@@ -1,0 +1,105 @@
+/* On Steam's own tiles, which stand in Steam's page: its variables are given to the grid alone (`overlay.ts`). */
+@import url('../../ui/tokens/colors.css');
+@import url('../../ui/tokens/typography.css');
+
+:root {
+  --tile-ink: rgb(12 9 7 / 0.86);
+  --tile-ink-top: 14px;
+  --tile-edge-listed: rgb(255 207 107 / 0.38);
+  --tile-edge-sold: rgb(126 226 168 / 0.35);
+}
+
+.floatline-tile {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  container-type: inline-size;
+  font-family: var(--font-body);
+}
+
+.floatline-tile-tag {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  box-sizing: border-box;
+  height: 16px;
+  padding: 0 6px;
+  border: 1px solid var(--tile-edge-listed);
+  border-radius: 999px;
+  background: var(--tile-ink);
+  font: var(--weight-bold) 9.5px / 14px var(--font-body);
+  color: var(--fl-gold-300);
+}
+
+.floatline-tile-tag[data-tag='sold'] {
+  border-color: var(--tile-edge-sold);
+  color: var(--fl-positive);
+}
+
+/* A thin strip, dark where the figures are and gone above them: the picture shows through the rest. */
+.floatline-tile-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 5px 2px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+  background: linear-gradient(to top, var(--tile-ink) var(--tile-ink-top), transparent);
+  font: var(--weight-medium) 9.5px / 12px var(--font-mono);
+  letter-spacing: -0.2px;
+  color: var(--fl-sand-light);
+  white-space: nowrap;
+}
+
+.floatline-tile-float::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 3px;
+  border-radius: 50%;
+  background: var(--tile-wear, transparent);
+  vertical-align: 1px;
+}
+
+.floatline-tile-float[data-wear='FN'] {
+  --tile-wear: var(--fl-wear-fn);
+}
+
+.floatline-tile-float[data-wear='MW'] {
+  --tile-wear: var(--fl-wear-mw);
+}
+
+.floatline-tile-float[data-wear='FT'] {
+  --tile-wear: var(--fl-wear-ft);
+}
+
+.floatline-tile-float[data-wear='WW'] {
+  --tile-wear: var(--fl-wear-ww);
+}
+
+.floatline-tile-float[data-wear='BS'] {
+  --tile-wear: var(--fl-wear-bs);
+}
+
+/* Steam's own tile is 88px in its narrow page: a float and a price fill that without the dot. */
+@container (max-width: 92px) {
+  .floatline-tile-foot {
+    padding: 0 3px 2px;
+  }
+
+  .floatline-tile-float::before {
+    display: none;
+  }
+}
+
+/* What the seller asks stands out from what we would suggest. */
+.floatline-tile-price[data-asked='true'] {
+  font-weight: var(--weight-semibold);
+  color: var(--fl-cream);
+}

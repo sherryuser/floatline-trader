@@ -89,6 +89,8 @@ const KEYS = {
    */
   connection: CHANGED_KEYS.connection,
   settings: 'settings',
+  /** Whether the panel on the seller's own Steam inventory is its header alone. */
+  helperSmall: 'helperSmall',
   known: 'knownSaleStates',
   seen: 'seenAlerts',
   pending: 'pendingReports',
@@ -139,6 +141,7 @@ const STEAM_PAGE_REQUESTS: ReadonlySet<Request['kind']> = new Set([
   'sent_offers_page',
   'report_cancelled',
   'inventory_overlay',
+  'helper_small',
   'key_page',
 ]);
 
@@ -1036,8 +1039,12 @@ export function createService(
         if (held === null) return { state: 'not_paired' };
         const answer = await api.inventory(held);
         if (!answer.ok) return { state: 'problem', problem: await noteFailure(answer.failure) };
-        return { state: 'answered', inventory: answer.value, siteOrigin };
+        const small = (await platform.readLocal(KEYS.helperSmall)) === true;
+        return { state: 'answered', inventory: answer.value, siteOrigin, small };
       }
+      case 'helper_small':
+        await platform.writeLocal(KEYS.helperSmall, request.small);
+        return { done: true };
       case 'key_page': {
         if (sender.from === 'steam_page' && sender.tabId !== null && isKeyPage(sender.url)) {
           await platform.setTabBadge(sender.tabId, request.warns ? 'Scam warning' : null);
@@ -1076,6 +1083,8 @@ export function createService(
     if (pairing === null) return null;
     const { seller, steam: said } = data.popup;
     const since = await sight.look({ pairing, sellerSteamId: seller.steamId, sight: said });
+    // Floatline ended the connection meanwhile: what was kept of it is gone, and nothing is written of it again.
+    if ((await token()) !== pairing) return null;
     if (since !== null) await noteForBadge({ ...data.popup, steam: since });
     await showBadge();
     await tellHidden(since ?? said, data.popup.liveListings ?? 0);

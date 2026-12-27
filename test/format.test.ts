@@ -6,6 +6,7 @@ import {
   formatFloat,
   formatHoursLeft,
   formatMoney,
+  formatMoneyShort,
   formatRate,
   formatSpan,
   nameParts,
@@ -19,6 +20,12 @@ describe('amounts', () => {
     expect(formatMoney(usd('176585'))).toBe('$1,765.85');
     expect(formatMoney(usd('5'))).toBe('$0.05');
     expect(formatMoney(usd('900719925474099312'))).toBe('$9,007,199,254,740,993.12');
+    // Where there is little room.
+    expect(['99999', '100000', '231599'].map((amount) => formatMoneyShort(usd(amount)))).toEqual([
+      '$999.99',
+      '$1,000',
+      '$2,315',
+    ]);
   });
 
   it('add up in one currency only', () => {
@@ -59,16 +66,14 @@ describe('floats and names', () => {
     expect(formatFloat(0.031047, 6)).toBe('0.031047');
   });
 
-  it('split a market name into skin, weapon and wear', () => {
+  it('split a market name into the name and its wear', () => {
     expect(nameParts('StatTrak™ AK-47 | Wild Lotus (Minimal Wear)')).toEqual({
-      skin: 'Wild Lotus',
-      weapon: 'StatTrak™ AK-47',
-      wearName: 'Minimal Wear',
+      name: 'StatTrak™ AK-47 | Wild Lotus',
+      wear: 'MW',
     });
-    expect(nameParts('Operation Riptide Case')).toEqual({
-      skin: 'Operation Riptide Case',
-      weapon: null,
-      wearName: null,
+    expect(nameParts('Sticker | Crown (Foil)')).toEqual({
+      name: 'Sticker | Crown (Foil)',
+      wear: null,
     });
   });
 });

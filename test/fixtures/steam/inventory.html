@@ -3,9 +3,10 @@
   A hand-written stand-in for Steam's inventory page (/id/<name>/inventory/), shaped like the
   real one where the extension depends on it: tiles div.item.app730.context2#730_2_<asset> in
   .itemHolder inside #inventories, with Steam's rarity border and picture; a trade-protected
-  tile in context 16; the right column .inventory_page_right; and Steam's own
-  g_bViewingOwnProfile in an inline script. Every id and name is made up; the tests change a value by
-  replacing its text.
+  tile in context 16 with Steam's badge; the right column .inventory_page_right; and Steam's own
+  g_bViewingOwnProfile in an inline script. The sizes are the real page's, measured on 2026-12-28 in windows 1012px and 440px
+  wide; in the narrow one Steam hides the right column. The width at which that begins is a guess. Every id and name is made
+  up; the tests change a value by replacing its text.
 -->
 <html lang="en">
   <head>
@@ -21,29 +22,86 @@
           sans-serif;
       }
       .view_inventory_page {
-        display: grid;
-        grid-template-columns: 1fr 340px;
-        gap: 18px;
-        padding: 18px 22px;
+        position: relative;
+        display: flow-root;
+        width: 904px;
+        margin: 0 auto;
+        padding: 10px;
+      }
+      .inventory_page_left {
+        float: left;
+        width: 528px;
+      }
+      .inventory_page_right {
+        position: relative;
+        float: right;
+        width: 370px;
+      }
+      #inventories {
+        box-sizing: border-box;
+        margin: 0 0 8px;
+        padding: 6px 0 0 6px;
+        border: 1px solid #000;
+      }
+      .inventory_page {
+        display: flow-root;
       }
       .itemHolder {
-        display: inline-block;
-        width: 120px;
-        height: 120px;
-        margin: 4px;
-        vertical-align: top;
+        position: relative;
+        float: left;
+        width: 98px;
+        height: 98px;
+        margin: 0 6px 6px 0;
       }
       .item {
         position: relative;
         box-sizing: border-box;
-        width: 120px;
-        height: 120px;
+        width: 98px;
+        height: 98px;
         border: 1px solid;
         background: #1e252e;
       }
       .item img {
-        width: 100%;
-        height: 100%;
+        width: 96px;
+        height: 96px;
+      }
+      .inventory_item_link {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+      }
+      .provisional_item_badge {
+        position: absolute;
+        left: -3px;
+        bottom: -6px;
+        z-index: 3;
+        width: 40px;
+        height: 40px;
+      }
+      @media (max-width: 910px) {
+        .view_inventory_page {
+          width: auto;
+          padding: 10px 4px;
+        }
+        .inventory_page_left {
+          float: none;
+          width: auto;
+        }
+        .inventory_page_right {
+          display: none;
+        }
+        .itemHolder {
+          width: 88px;
+          height: 88px;
+        }
+        .item {
+          width: 88px;
+          height: 93px;
+        }
+        .item img {
+          width: 86px;
+          height: 86px;
+        }
       }
     </style>
   </head>
@@ -63,6 +121,7 @@
                     href="#730_16_42000000011"
                     class="inventory_item_link"
                   ></a>
+                  <div class="provisional_item_badge"></div>
                 </div>
               </div>
               <div class="itemHolder">

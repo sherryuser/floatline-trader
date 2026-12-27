@@ -6,8 +6,10 @@
 import { ask } from '../../ask.ts';
 import type { ExtensionInventoryCopy } from '../../contract.ts';
 import type { InventoryOverlayState } from '../../messages.ts';
+import { createStage } from '../../ui/redraw.ts';
 import { addBundledFonts, createShadowHost, shadowStylesheet } from '../shadow.ts';
 import css from './inventory.css?inline';
+import tilesCss from './tiles.css?inline';
 import { renderInventoryBar, renderSidePanel, renderTileDecoration } from './overlay-view.ts';
 import { isOwnInventory, readInventoryTiles } from './page.ts';
 
@@ -17,8 +19,9 @@ function addPageStyle(): void {
   if (document.getElementById(PAGE_STYLE_ID) !== null) return;
   const style = document.createElement('style');
   style.id = PAGE_STYLE_ID;
-  // The tiles are Steam's own elements, so their decoration is styled from the page itself.
-  style.textContent = shadowStylesheet(css).replace(/:host\b/g, ':root');
+  // The tiles are Steam's own elements, so their decoration is styled from the page itself: by rules for it alone, and with
+  // our variables on the grid and nowhere else.
+  style.textContent = shadowStylesheet(tilesCss).replace(/:host\b/g, '#inventories');
   document.head.append(style);
 }
 
@@ -61,7 +64,45 @@ async function start(): Promise<void> {
   }).observe(document.body, { childList: true, subtree: true });
 
   const side = createShadowHost(document, 'floatline-inventory-side', css);
-  const right = document.querySelector('.inventory_page_right');
+  /**
+   * Over Steam's own details of the item, in their column, its top level with the top of the tiles' box, whatever stands over
+   * that. Steam's narrow page hides the column: there, at the window's foot.
+   */
+  const place = () => {
+    if (inventories === null) return;
+    const column = document.querySelector('.inventory_page_right');
+    const shown = column !== null && column.getClientRects().length > 0;
+    side.host.toggleAttribute('data-foot', !shown);
+    side.host.style.marginTop = '0';
+    if (!shown) {
+      if (side.host.parentElement !== inventories.parentElement) inventories.after(side.host);
+      return;
+    }
+    if (side.host.parentElement !== column) column.prepend(side.host);
+    const above = inventories.getBoundingClientRect().top - side.host.getBoundingClientRect().top;
+    side.host.style.marginTop = `${String(Math.max(0, above))}px`;
+  };
+  // The tiles' side changes its size with the window and with what stands over the tiles, our line too.
+  const sizes = new ResizeObserver(() => {
+    if (side.host.isConnected) place();
+  });
+  sizes.observe(barHost.host);
+  if (inventories?.parentElement) sizes.observe(inventories.parentElement);
+  const mount = document.createElement('div');
+  side.root.append(mount);
+  const stage = createStage(mount);
+  let { small } = state;
+  const draw = (copy: ExtensionInventoryCopy) => {
+    stage.draw(() =>
+      renderSidePanel(copy, siteOrigin, small, {
+        turn: () => {
+          small = !small;
+          void ask({ kind: 'helper_small', small });
+          draw(copy);
+        },
+      }),
+    );
+  };
   document.addEventListener(
     'click',
     (event) => {
@@ -72,21 +113,12 @@ async function start(): Promise<void> {
         (item) => item.element === target,
       );
       const copy = tile === undefined ? undefined : copies.get(tile.assetId);
-      if (tile === undefined || copy === undefined) {
+      if (copy === undefined) {
         side.host.remove();
         return;
       }
-      side.root.querySelector('aside')?.remove();
-      side.root.append(
-        renderSidePanel(
-          { copy, imageUrl: tile.imageUrl, rarityColor: tile.rarityColor },
-          siteOrigin,
-        ),
-      );
-      if (!side.host.isConnected) {
-        if (right !== null) right.prepend(side.host);
-        else document.body.append(side.host);
-      }
+      draw(copy);
+      place();
     },
     true,
   );

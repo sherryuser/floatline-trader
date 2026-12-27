@@ -21,3 +21,4 @@ The first version.
   offers and trades.
 - Shows float and Floatline price on your own Steam inventory.
 - Warns on Steam's API key page of sites that have you make a key to cancel your trade offers with, and helps revoke one.
+  The revoking has been tried against a stand-in for Steam only.

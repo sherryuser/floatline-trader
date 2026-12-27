@@ -157,6 +157,17 @@ const toolbarIcon = (tone: BadgeTone) => {
   return { '16': `/icons/${name}-16.png`, '32': `/icons/${name}-32.png` };
 };
 
+/**
+ * The tabs whose badge has a color of its own. The browser can change that, and not take it away: so a tab where the key page's
+ * warning was put away gets each color that the others get.
+ */
+const COLORED_TABS = 'coloredTabs';
+
+async function coloredTabs(): Promise<readonly number[]> {
+  const kept: unknown = (await chrome.storage.session.get(COLORED_TABS))[COLORED_TABS];
+  return Array.isArray(kept) ? kept.filter((id): id is number => typeof id === 'number') : [];
+}
+
 const tokens = indexedDbTokenStore();
 
 const platform: Platform = {
@@ -189,7 +200,12 @@ const platform: Platform = {
     });
   },
   setBadge: async (text, title, tone) => {
-    await chrome.action.setBadgeBackgroundColor({ color: BADGE[tone] });
+    const color = BADGE[tone];
+    await chrome.action.setBadgeBackgroundColor({ color });
+    for (const tabId of await coloredTabs()) {
+      // Refused once the tab is closed.
+      await chrome.action.setBadgeBackgroundColor({ tabId, color }).catch(() => undefined);
+    }
     await chrome.action.setBadgeTextColor({ color: BADGE.text });
     await chrome.action.setBadgeText({ text });
     await chrome.action.setIcon({ path: toolbarIcon(tone) });
@@ -204,6 +220,9 @@ const platform: Platform = {
       chrome.action.setBadgeText(title === null ? { tabId } : { tabId, text: '!' }),
       chrome.action.setTitle({ tabId, title: title ?? '' }),
     ]);
+    const others = (await coloredTabs()).filter((id) => id !== tabId);
+    const colored = title === null ? [...others, tabId] : others;
+    await chrome.storage.session.set({ [COLORED_TABS]: colored });
   },
   browserName,
 };

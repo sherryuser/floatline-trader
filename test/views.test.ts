@@ -565,9 +565,9 @@ describe('the trade offer panel', () => {
 describe('the inventory overlay', () => {
   it('tags a listed copy with its price and a sold one as sold', () => {
     const listed = renderTileDecoration(copyOf(STUB_ASSETS.listed));
-    expect(text(listed)).toBe('LISTED0.2655$482.95');
+    expect(text(listed)).toBe('Listed0.2655$482.95');
     const held = renderTileDecoration(copyOf(STUB_ASSETS.sold));
-    expect(text(held)).toBe('SOLD0.0310');
+    expect(text(held)).toBe('Sold0.0310');
   });
 
   it('invents nothing where the API has no answer', () => {
@@ -578,11 +578,11 @@ describe('the inventory overlay', () => {
 
   it('adds up only what has a price, says what has none and how old the read is', () => {
     const bar = renderInventoryBar(
-      { state: 'answered', inventory: world.inventory, siteOrigin: SITE },
+      { state: 'answered', inventory: world.inventory, siteOrigin: SITE, small: false },
       NOW,
     );
     expect(text(bar ?? document.createElement('div'))).toBe(
-      'Inventory value $697.15read by Floatline 12 min ago · 2 items without a price',
+      'Inventory value$697.15read 12 min ago · 2 without a price',
     );
   });
 
@@ -592,20 +592,21 @@ describe('the inventory overlay', () => {
         state: 'answered',
         inventory: { state: 'private', checkedAt: '2026-11-20T11:00:00Z' },
         siteOrigin: SITE,
+        small: false,
       },
       NOW,
     );
-    expect(text(bar ?? document.createElement('div'))).toContain('Steam says it is private');
+    expect(text(bar ?? document.createElement('div'))).toContain(
+      'Steam says your inventory is private',
+    );
   });
 
   it('opens the site’s pages from the panel, with no instant-sell figure', () => {
-    const panel = renderSidePanel(
-      { copy: copyOf(STUB_ASSETS.other), imageUrl: null, rarityColor: 'rgb(235, 75, 75)' },
-      SITE,
-    );
+    const panel = renderSidePanel(copyOf(STUB_ASSETS.other), SITE, false, {
+      turn: () => undefined,
+    });
     const words = text(panel);
     expect(words).toContain('Wild Lotus');
-    expect(words).toContain('AK-47 · Minimal Wear');
     expect(words).toContain('$219.90');
     expect(words).toContain('List on Floatline · $214.20');
     const links = [...panel.querySelectorAll('a')].map((link) => [

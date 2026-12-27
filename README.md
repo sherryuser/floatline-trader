@@ -24,7 +24,8 @@ Everything it reads and sends is listed here, with the file to check it in.
 3. **You confirm it** in the Steam Mobile app, or from Steam's email if your account has no app. Check the item and
    who it goes to. The extension cannot confirm for you.
 4. **It follows the offer** and the trade on Steam. The popup shows where each sale stands, and the toolbar's badge
-   how many offers are still to be sent or confirmed, or a red mark when Steam or your trading setup needs you.
+   how many offers are still to be sent or confirmed, or a red mark when Steam or your trading setup needs you. On Steam's
+   API key page it has that mark too, for the scam it warns of there.
 
 You can pause the sending for an hour, in the popup's settings: the toolbar's button is gray meanwhile, unless it has the red
 mark. The extension still follows your sales and cancels what is over. A Send you press yourself still goes, and so does the
@@ -40,9 +41,10 @@ On your own Steam inventory it also shows each item's float and Floatline price.
 off. And on Steam's API key page it warns of a scam: sites that have you make a key, to cancel your real trade offers with
 it. Floatline never needs one.
 
-**What has been seen on the real Steam:** connecting, sending an offer, its confirmation on the phone and
-the buyer accepting it. Canceling an offer and noticing a reversed trade are built, and tested against a
-stand-in for Steam only.
+**What has been seen on the real Steam:** connecting, sending an offer, its confirmation on the phone, the buyer
+accepting it, the floats, prices and panel on your inventory, and the warning on the API key page of an account that has a
+key. **Not yet seen there**, and tested against a stand-in for Steam only: canceling an offer, noticing a reversed trade,
+revoking a key, the key page of an account that has none, and the inventory's panel in a narrow window.
 
 ## What it may touch
 
@@ -106,7 +108,7 @@ there and reads nothing of it.
 - **The new trade offer page**, only for one of your sales: who the offer goes to, what is in it, its message,
   whether Steam would hold the trade, and what Steam answers when it is sent.
 - **Your sent offers**: each offer's number, whether it waits for the Steam app, and whether it can be canceled.
-- **Your own inventory**: each CS2 item's id, color and picture. Whose it is stands in the page's own scripts, which
+- **Your own inventory**: each CS2 item's id. Whose it is stands in the page's own scripts, which
   it searches for that one word. On anyone else's inventory it does nothing more.
 - **Steam's API key page**: only whether there is a key to revoke, never the key. "Revoke my key" presses Steam's own
   button, and only when you press it. Nothing of this page is kept or sent

@@ -3,12 +3,21 @@
  * on each copy its float, its price here (its listing's, or what the List page would suggest) and
  * a Listed or Sold tag; above the grid the value of what has a price, and how old the read is; and
  * beside it a panel for the copy the seller clicks. Nothing is drawn where the API has no answer.
+ * The page is Steam's, so all of it is small and quiet.
  */
 import type { ExtensionInventoryCopy, ExtensionInventoryResponse, Money } from '../../contract.ts';
 import type { InventoryOverlayState } from '../../messages.ts';
 import { logo, wearBar } from '../../ui/components.ts';
 import { h } from '../../ui/dom.ts';
-import { formatAgo, formatFloat, formatMoney, nameParts, sumMoney } from '../../ui/format.ts';
+import type { Child } from '../../ui/dom.ts';
+import {
+  formatAgo,
+  formatFloat,
+  formatMoney,
+  formatMoneyShort,
+  nameParts,
+  sumMoney,
+} from '../../ui/format.ts';
 import { SITE_PATHS, siteUrl } from '../../site-paths.ts';
 
 /** The price the overlay shows for a copy: its listing's, or the suggested one, or none. */
@@ -33,32 +42,48 @@ export function tileTag(copy: ExtensionInventoryCopy): 'LISTED' | 'SOLD' | null 
   }
 }
 
-/** The footer and tag added to one of Steam's tiles. */
+const TAGS = { LISTED: 'Listed', SOLD: 'Sold' } as const;
+
+/** What is added to one of Steam's tiles: a tag, and at its foot the float and the price. */
 export function renderTileDecoration(copy: ExtensionInventoryCopy): HTMLElement {
   const price = shownPrice(copy);
   const tag = tileTag(copy);
+  const { wear } = nameParts(copy.marketHashName);
   return h(
     'div',
     { class: 'floatline-tile', attrs: { 'data-floatline-asset': copy.assetId } },
     tag === null
       ? null
-      : h('span', { class: 'floatline-tile-tag', attrs: { 'data-tag': tag } }, tag),
+      : h(
+          'span',
+          { class: 'floatline-tile-tag', attrs: { 'data-tag': tag.toLowerCase() } },
+          TAGS[tag],
+        ),
     copy.float === null && price === null
       ? null
       : h(
           'div',
           { class: 'floatline-tile-foot' },
-          h(
-            'div',
-            { class: 'floatline-tile-line' },
-            h(
-              'span',
-              { class: 'floatline-tile-float' },
-              copy.float === null ? '' : formatFloat(copy.float, 4),
-            ),
-            h('span', { class: 'floatline-tile-price' }, price === null ? '' : formatMoney(price)),
-          ),
-          copy.float === null ? null : wearBar(copy.float, 'small'),
+          copy.float === null
+            ? h('span')
+            : h(
+                'span',
+                {
+                  class: 'floatline-tile-float',
+                  attrs: wear === null ? {} : { 'data-wear': wear },
+                },
+                formatFloat(copy.float, 4),
+              ),
+          price === null
+            ? null
+            : h(
+                'span',
+                {
+                  class: 'floatline-tile-price',
+                  attrs: { 'data-asked': String(copy.here.state === 'listed') },
+                },
+                formatMoneyShort(price),
+              ),
         ),
   );
 }
@@ -69,49 +94,29 @@ export function renderInventoryBar(state: InventoryOverlayState, now: Date): HTM
     case 'off':
       return null;
     case 'not_paired':
-      return bar(
-        h(
-          'span',
-          { class: 'bar-text' },
-          'Floatline: pair the extension to see float and price here.',
-        ),
-      );
+      return line('Link the extension to Floatline to see floats and prices here.');
     case 'problem':
-      return bar(h('span', { class: 'bar-text' }, `Floatline: ${state.problem.message}`));
+      return line(state.problem.message);
     case 'answered':
       return answeredBar(state.inventory, now);
   }
 }
 
-function bar(...children: HTMLElement[]): HTMLElement {
-  return h('div', { class: 'bar' }, logo(16), ...children);
+function line(...words: Child[]): HTMLElement {
+  return h('div', { class: 'value' }, logo(16), ...words.map((one) => h('span', {}, one)));
 }
 
 function answeredBar(inventory: ExtensionInventoryResponse, now: Date): HTMLElement {
   switch (inventory.state) {
     case 'not_read':
-      return bar(
-        h(
-          'span',
-          { class: 'bar-text' },
-          'Floatline has not read your inventory yet. Open Sell on Floatline to read it.',
-        ),
-      );
+      return line('Your inventory is not read yet. Open Sell on Floatline to read it.');
     case 'private':
-      return bar(
-        h(
-          'span',
-          { class: 'bar-text' },
-          `Floatline could not read your inventory ${formatAgo(new Date(inventory.checkedAt), now)}: Steam says it is private.`,
-        ),
+      return line(
+        `Not read ${formatAgo(new Date(inventory.checkedAt), now)}: Steam says your inventory is private.`,
       );
     case 'steam_unavailable':
-      return bar(
-        h(
-          'span',
-          { class: 'bar-text' },
-          `Floatline could not read your inventory ${formatAgo(new Date(inventory.checkedAt), now)}: Steam did not answer.`,
-        ),
+      return line(
+        `Not read ${formatAgo(new Date(inventory.checkedAt), now)}: Steam did not answer.`,
       );
     case 'read': {
       const prices = inventory.copies.flatMap((copy) => {
@@ -121,138 +126,129 @@ function answeredBar(inventory: ExtensionInventoryResponse, now: Date): HTMLElem
       const total = sumMoney(prices);
       const unpriced = inventory.copies.length - prices.length;
       const notes = [
-        `read by Floatline ${formatAgo(new Date(inventory.checkedAt), now)}`,
-        unpriced > 0 ? `${unpriced} ${unpriced === 1 ? 'item' : 'items'} without a price` : null,
+        `read ${formatAgo(new Date(inventory.checkedAt), now)}`,
+        unpriced > 0 ? `${String(unpriced)} without a price` : null,
         inventory.extent === 'cut_short' ? 'too large to read whole' : null,
       ].filter((note): note is string => note !== null);
-      return bar(
+      return line(
+        'Inventory value',
         h(
           'span',
-          { class: 'bar-value' },
-          'Inventory value ',
-          h(
-            'span',
-            { class: 'bar-amount ext-gold-text', attrs: { 'data-testid': 'inventory-value' } },
-            total === null ? '—' : formatMoney(total),
-          ),
+          { class: 'value-amount', attrs: { 'data-testid': 'inventory-value' } },
+          total === null ? '—' : formatMoney(total),
         ),
-        h('span', { class: 'bar-note' }, notes.join(' · ')),
+        notes.join(' · '),
       );
     }
   }
 }
 
-export interface SelectedTile {
-  readonly copy: ExtensionInventoryCopy;
-  readonly imageUrl: string | null;
-  readonly rarityColor: string | null;
+export interface HelperActions {
+  /** Makes the panel its header alone, or whole again. */
+  readonly turn: () => void;
 }
 
-/** The panel for the copy the seller clicked. */
-export function renderSidePanel(selected: SelectedTile, siteOrigin: string): HTMLElement {
-  const { copy } = selected;
-  const parts = nameParts(copy.marketHashName);
-  const sub = [parts.weapon, parts.wearName]
-    .filter((part): part is string => part !== null)
-    .join(' · ');
-  const color = selected.rarityColor ?? 'var(--fl-sand-dim)';
-  const listUrl = siteUrl(siteOrigin, SITE_PATHS.list);
-  let primary: HTMLElement;
+/** What Floatline offers for a copy. Gold is for what waits for the seller: on Steam's page nothing else is. */
+function wayOf(copy: ExtensionInventoryCopy): {
+  readonly words: string;
+  readonly kind: 'gold' | 'outline';
+} {
   switch (copy.here.state) {
     case 'listed':
-      primary = h(
-        'a',
-        { class: 'ext-button', attrs: { href: listUrl, target: '_blank', rel: 'noreferrer' } },
-        `Listed on Floatline · ${formatMoney(copy.here.price)}`,
-      );
-      break;
+      return { words: `Listed on Floatline · ${formatMoney(copy.here.price)}`, kind: 'outline' };
     case 'held':
-      primary = h(
-        'a',
-        { class: 'ext-button', attrs: { href: listUrl, target: '_blank', rel: 'noreferrer' } },
-        'Sold on Floatline: send the offer',
-      );
-      break;
+      return { words: 'Sold on Floatline: send the offer', kind: 'gold' };
     case 'not_listed':
-      primary = h(
-        'a',
-        { class: 'ext-button', attrs: { href: listUrl, target: '_blank', rel: 'noreferrer' } },
-        copy.suggested === null
-          ? 'List on Floatline'
-          : `List on Floatline · ${formatMoney(copy.suggested)}`,
-      );
-      break;
+      return {
+        words:
+          copy.suggested === null
+            ? 'List on Floatline'
+            : `List on Floatline · ${formatMoney(copy.suggested)}`,
+        kind: 'outline',
+      };
   }
+}
+
+function link(className: string, href: string, words: string, kind?: string): HTMLElement {
+  return h(
+    'a',
+    {
+      class: className,
+      attrs: {
+        href,
+        target: '_blank',
+        rel: 'noreferrer',
+        ...(kind === undefined ? {} : { 'data-kind': kind }),
+      },
+    },
+    words,
+  );
+}
+
+function price(label: string, amount: Money | null): HTMLElement | null {
+  return amount === null ? null : h('span', {}, label, h('b', {}, formatMoney(amount)));
+}
+
+/** The panel for the copy the seller clicked, small or whole. Its picture and its kind stand in Steam's own details below. */
+export function renderSidePanel(
+  copy: ExtensionInventoryCopy,
+  siteOrigin: string,
+  small: boolean,
+  { turn }: HelperActions,
+): HTMLElement {
+  const { name } = nameParts(copy.marketHashName);
+  const way = wayOf(copy);
+  const shown = shownPrice(copy);
+  const prices = [price('Lowest listing', copy.lowestHere), price('Suggested', copy.suggested)];
   return h(
     'aside',
     {
-      class: 'side',
-      attrs: { 'aria-label': 'Floatline, selected item', 'data-asset': copy.assetId },
+      class: 'helper',
+      attrs: { 'aria-label': 'Floatline, selected item', 'data-small': String(small) },
     },
     h(
-      'div',
-      { class: 'side-head' },
+      'button',
+      {
+        class: 'helper-head',
+        attrs: { type: 'button', 'aria-expanded': String(!small) },
+        on: { click: turn },
+      },
       logo(18),
-      h('span', { class: 'side-wordmark' }, 'Floatline'),
-      h('span', { class: 'side-head-note' }, 'selected item'),
+      h('span', { class: 'helper-name' }, name),
+      small && shown !== null
+        ? h('span', { class: 'helper-head-price' }, formatMoney(shown))
+        : null,
+      h('span', { class: 'helper-turn', attrs: { 'aria-hidden': 'true' } }),
     ),
-    h(
-      'div',
-      { class: 'side-names' },
-      h('div', { class: 'side-title' }, parts.skin),
-      sub === '' ? null : h('div', { class: 'side-sub' }, sub),
-    ),
-    h(
-      'div',
-      { class: 'side-art', style: { '--ext-rarity': color } },
-      selected.imageUrl === null ? null : h('img', { attrs: { src: selected.imageUrl, alt: '' } }),
-      h('span', { class: 'ext-rarity-corner' }),
-    ),
-    h(
-      'div',
-      { class: 'side-body' },
-      copy.float === null ? null : wearBar(copy.float),
-      copy.float === null
-        ? null
-        : h('div', { class: 'side-float' }, h('span', {}, formatFloat(copy.float, 6))),
-      h(
-        'div',
-        { class: 'side-figures' },
-        h(
+    small
+      ? null
+      : h(
           'div',
-          { class: 'side-figure' },
-          h('div', { class: 'ext-eyebrow' }, 'Lowest listing'),
+          { class: 'helper-body' },
+          copy.float === null
+            ? null
+            : h(
+                'div',
+                { class: 'helper-float' },
+                h('span', {}, formatFloat(copy.float, 6)),
+                wearBar(copy.float),
+              ),
+          prices.every((one) => one === null)
+            ? null
+            : h('div', { class: 'helper-prices' }, ...prices),
           h(
             'div',
-            { class: 'side-figure-value' },
-            copy.lowestHere === null ? '—' : formatMoney(copy.lowestHere),
+            { class: 'helper-ways' },
+            link(
+              'ext-button',
+              siteUrl(siteOrigin, SITE_PATHS.list),
+              way.words,
+              way.kind === 'gold' ? undefined : way.kind,
+            ),
+            copy.here.state === 'held'
+              ? null
+              : link('helper-link', siteUrl(siteOrigin, SITE_PATHS.instantSell), 'Sell instantly'),
           ),
         ),
-        h(
-          'div',
-          { class: 'side-figure' },
-          h('div', { class: 'ext-eyebrow' }, 'Suggested'),
-          h(
-            'div',
-            { class: 'side-figure-suggested ext-gold-text' },
-            copy.suggested === null ? '—' : formatMoney(copy.suggested),
-          ),
-        ),
-      ),
-      primary,
-      h(
-        'a',
-        {
-          class: 'ext-button',
-          attrs: {
-            'data-kind': 'ghost',
-            href: siteUrl(siteOrigin, SITE_PATHS.instantSell),
-            target: '_blank',
-            rel: 'noreferrer',
-          },
-        },
-        'Sell instantly',
-      ),
-    ),
   );
 }

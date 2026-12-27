@@ -1,7 +1,9 @@
 <!doctype html>
 <!--
-  A hand-written stand-in for Steam's API key page (/dev/apikey) of an account that has a key, shaped like the real one where the
-  extension depends on it, as far as it is known: the content in #mainContents, and Steam's own form. The key is made up.
+  A hand-written stand-in for Steam's API key page (/dev/apikey) of an account that has a key.
+  The blocks, their names and their measures are the real page's of 2026-12-27, at a window 980 wide: a strip of a
+  fixed height (#BG_top) with the page's title alone in #mainContents, and under it #BG_bottom with the rest in
+  #bodyContents_ex. A box put in with the title pushes it out of the strip, over what follows. Every word is made up.
 -->
 <html lang="en">
   <head>
@@ -11,29 +13,91 @@
       body {
         margin: 0;
         background: #1b2838;
-        color: #c6d0da;
+        color: #8f98a0;
         font:
-          13px Arial,
+          14px Arial,
           sans-serif;
       }
+      #global_header {
+        height: 104px;
+        background: #171a21;
+      }
+      #BG_top,
+      #BG_bottom {
+        width: 958px;
+        text-align: left;
+      }
+      #BG_top {
+        position: relative;
+        height: 98px;
+        margin-bottom: 1px;
+        background: linear-gradient(90deg, #3a424c, #59636e);
+      }
+      #BG_bottom {
+        background: #111822;
+      }
       #mainContents {
-        width: 940px;
-        margin: 0 auto;
-        padding: 22px 0;
+        box-sizing: border-box;
+        width: 953px;
+        padding: 24px 0 0 17px;
+      }
+      #mainContents h2 {
+        margin: 0;
+        height: 66px;
+        font:
+          26px Arial,
+          sans-serif;
+        color: #fff;
+      }
+      #bodyContents_ex {
+        box-sizing: border-box;
+        width: 760px;
+        padding: 30px 30px 0;
+      }
+      #bodyContents_ex h2 {
+        margin: 0;
+        height: 24px;
+        font:
+          18px Arial,
+          sans-serif;
+        color: #fff;
+      }
+      #bodyContents_ex p {
+        margin: 0;
+        height: 32px;
+      }
+      #editForm {
+        width: 360px;
+        height: 20px;
       }
     </style>
   </head>
   <body>
-    <div id="mainContents">
-      <div id="bodyContents_ex">
-        <h2>Your Steam Web API Key</h2>
-        <p>Key: THE-MADE-UP-KEY-ITSELF</p>
-        <p>Domain Name: steam-trade-check.example</p>
-        <form action="https://steamcommunity.com/dev/revokekey" method="POST" id="editForm">
-          <input type="hidden" name="sessionid" value="made-up-session" />
-          <input type="submit" name="Revoke" value="Revoke My Steam Web API Key" />
-        </form>
+    <center>
+      <div id="global_header"></div>
+      <div id="application_root"></div>
+      <div id="BG_top">
+        <div id="mainContents"><h2>Register Steam Web API Key</h2></div>
       </div>
-    </div>
+      <div id="BG_bottom">
+        <div id="bodyContents_ex">
+          <h2>Your Steam Web API Key</h2>
+          <p>Key: THE-MADE-UP-KEY-ITSELF</p>
+          <p>Domain Name: steam-trade-check.example</p>
+          <form
+            action="https://steamcommunity.com/dev/revokekey"
+            method="POST"
+            id="editForm"
+            class="smallForm"
+          >
+            <input type="submit" name="Revoke" value="Revoke My Steam Web API Key" />
+            <input type="hidden" name="sessionid" value="made-up-session" />
+          </form>
+        </div>
+        <br style="clear: both" />
+        <br /><br /><br /><br /><br />
+      </div>
+      <div style="height: 264px; background: #171a21"></div>
+    </center>
   </body>
 </html>

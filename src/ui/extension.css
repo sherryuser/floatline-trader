@@ -12,7 +12,6 @@
   --ext-glass-10: rgb(255 236 214 / 0.1);
   --ext-glass-14: rgb(255 236 214 / 0.14);
   --ext-glass-16: rgb(255 236 214 / 0.16);
-  --ext-edge-10: rgb(255 190 120 / 0.1);
   --ext-edge-14: rgb(255 190 120 / 0.14);
   --ext-edge-16: rgb(255 190 120 / 0.16);
   --ext-gold-wash-10: rgb(255 207 107 / 0.1);
@@ -35,35 +34,21 @@
   --ext-violet: #c9b8ff;
   --ext-violet-wash-10: rgb(185 162 255 / 0.1);
   --ext-violet-edge-38: rgb(185 162 255 / 0.38);
-  --ext-card-fill: linear-gradient(180deg, #1a1511, #14110e);
   --ext-well-fill: #120e0b;
-  --ext-art-fill: #140f0b;
-  --ext-art-vignette: radial-gradient(70% 70% at 50% 50%, transparent 30%, rgb(12 9 7 / 0.85) 100%);
   --ext-knob-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
-  --ext-art-shadow: drop-shadow(0 14px 14px rgb(0 0 0 / 0.6));
   --ext-marker: #fff;
   --ext-marker-ring: 0 0 0 1.5px #16120f;
-  --ext-tile-foot: rgb(12 10 9 / 0.55);
   --ext-panel-fill: #14110e;
   --ext-panel-glass: linear-gradient(90deg, rgb(26 12 5 / 0.2), #14110e 72%);
   --ext-panel-top-fill: #2a1408;
   --ext-panel-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
   --ext-label: #857a6e;
-  --ext-side-panel-shadow: 0 20px 50px rgb(0 0 0 / 0.5);
-  --ext-chip-value: #15100c;
 }
 
 .ext-mark {
   flex: none;
   display: block;
   background: var(--ext-mark) center / contain no-repeat;
-}
-
-.ext-eyebrow {
-  font: var(--weight-bold) 9.5px var(--font-body);
-  letter-spacing: var(--tracking-eyebrow);
-  color: var(--fl-sand-dim);
-  text-transform: uppercase;
 }
 
 .ext-chip {
@@ -189,12 +174,6 @@
   outline-offset: 2px;
 }
 
-.ext-gold-text {
-  background-image: var(--fl-gold-gradient);
-  background-clip: text;
-  color: transparent;
-}
-
 .ext-switch {
   flex: none;
   position: relative;
@@ -273,21 +252,6 @@
   border-radius: 2px;
   background: var(--ext-marker);
   box-shadow: var(--ext-marker-ring);
-}
-
-.ext-wearbar[data-size='small'] {
-  height: 3px;
-}
-
-/* The corner triangle in the item's rarity color. */
-.ext-rarity-corner {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 12px;
-  height: 12px;
-  background: var(--ext-rarity);
-  clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
 .ext-replace {

@@ -12,8 +12,13 @@
 
 :host {
   all: initial;
-  display: block;
-  margin: 0 0 16px;
+  box-sizing: border-box;
+  display: flow-root;
+  clear: both;
+  max-width: 958px;
+  margin: 0 auto;
+  /* No margin above: it would part the block it stands in from the strip over it. */
+  padding: 16px 11px 4px;
 }
 
 * {

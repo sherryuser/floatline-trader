@@ -99,8 +99,6 @@ describe('reading the inventory page', () => {
       '41000000041',
       '41000000099',
     ]);
-    expect(tiles[0]?.rarityColor).toBe('rgb(235, 75, 75)');
-    expect(tiles[0]?.imageUrl).toBe('https://images.floatline.test/awp.png');
   });
 });
 

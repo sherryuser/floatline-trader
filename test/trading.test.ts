@@ -1366,6 +1366,21 @@ describe('listings that are hidden', () => {
     ]);
   });
 
+  it('are forgotten with a connection that Floatline ends in the middle of a look', async () => {
+    const { service, world, secrets, local } = await paired();
+    const popup = { ...world.popup, steam: hidden };
+    // The token is taken for the popup, and for nothing after it.
+    Object.defineProperty(world, 'popup', {
+      get: () => {
+        world.tokens.clear();
+        return popup;
+      },
+    });
+    await service.poll();
+    expect(secrets.has('token')).toBe(false);
+    expect(local.has('listingsHidden')).toBe(false);
+  });
+
   it('are not told of while buyers still see them, or where there are none', async () => {
     const context = await paired();
     const { service, world, advance } = context;
